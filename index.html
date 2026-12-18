@@ -4,13 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Elo chess</title>
-<meta name="claude:search" content="A chess game against a computer opponent. You pick the bot's rating from 100 to 2000 Elo with a slider, choose White, Black or random, and play on a clickable board with legal-move hints, move list, undo, promotion choice and draw detection. Includes an opening book, an optional live commentator, and a post-game review with accuracy scores, an evaluation graph and best-move hints. Dark blue board with an amber accent. Also known as play chess vs computer, chess bot by rating.">
+<meta name="claude:search" content="A chess game against a computer opponent with a robot face that talks to you. You pick the bot's rating from 100 to 2000 Elo with a slider, choose White, Black or random, and play on a clickable board with legal-move hints, a hint button, move list, undo, promotion choice, opening names, PGN download and draw detection. After a game, a full review shows accuracy, move quality labels (brilliant, awesome, best, excellent, good, inaccuracy, mistake, miss, blunder), an evaluation bar, best-move arrows and spoken-style notes. Dark blue board with an amber accent. Also known as play chess vs computer, chess bot by rating.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
-  /* layout idea: board on the left, a big Elo numeral as the control panel's hero on the right */
   --ink: #0e131a;
   --panel: #161d27;
   --line: #263140;
@@ -25,6 +24,9 @@
   --f-display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
   --f-body: "Hanken Grotesk", system-ui, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* review label colors */
+  --c-brilliant: #3dd6d0; --c-awesome: #5aa9ff; --c-best: #5fd38d; --c-excellent: #a6e36d; --c-good: #9fb4c9;
+  --c-inacc: #f2e27a; --c-mistake: #ff8c42; --c-miss: #ff7eb0; --c-blunder: #ff6b6b; --c-book: #8fa0b3;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -33,8 +35,18 @@ body { padding: 20px 16px 40px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.app { max-width: 1060px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 640px) minmax(300px, 1fr); gap: 28px; align-items: start; }
-@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); max-width: 640px; } }
+/* layout: board on the left; your opponent on top of the right column, controls below */
+.app { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 660px) minmax(320px, 1fr);
+  grid-template-rows: auto auto 1fr; grid-template-areas: "title title" "board opp" "board panel"; gap: 14px 28px; align-items: start; }
+.title { grid-area: title; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.board-col { grid-area: board; }
+.opp { grid-area: opp; }
+.panel { grid-area: panel; }
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); max-width: 660px; grid-template-rows: none; grid-template-areas: "title" "opp" "board" "panel"; }
+}
+h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px; letter-spacing: .01em; }
+.sub { margin: 0; color: var(--muted); font-size: 14px; }
 
 /* board */
 .board-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -44,22 +56,47 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .bar .tray .t-w { color: #f4f1ea; }
 .bar .tray .t-b { color: #7f8ea0; }
 .bar .adv { margin-left: auto; font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
-.frame { position: relative; }
+.opening { margin: 0; min-height: 20px; font-size: 13.5px; color: var(--muted); }
+.opening b { color: var(--text); font-weight: 600; }
+.frame-row { display: flex; gap: 10px; align-items: stretch; }
+.frame { position: relative; flex: 1; min-width: 0; }
 .board { container-type: inline-size; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); aspect-ratio: 1; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
 .sq { position: relative; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: 0; background: var(--sq-light); }
 .sq.dk { background: var(--sq-dark); }
 .sq.last::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: .38; }
+.sq.pre::before { content: ""; position: absolute; inset: 0; background: #d9463a; opacity: .55; }
 .sq.sel::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: .7; }
 .sq.check::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, var(--bad) 0%, rgba(255,107,107,.55) 45%, transparent 75%); }
+.sq.hintsq { box-shadow: inset 0 0 0 .6cqw var(--good); }
 .sq.hint::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(14,19,26,.38); }
 .sq.hint.cap::after { width: 86%; height: 86%; background: none; border: 5px solid rgba(14,19,26,.38); }
 .pc { position: relative; z-index: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "DejaVu Sans", sans-serif; font-size: 9.6cqw; line-height: 1; pointer-events: none; }
+.pc.moving { z-index: 6; }
 .pc.w { color: #ffffff; text-shadow: 0 0 1px #0e131a, 0 0 2px #0e131a, 0 1px 2px rgba(14,19,26,.8); }
 .pc.b { color: #10151c; text-shadow: 0 0 1px rgba(255,255,255,.55); }
 .co { position: absolute; z-index: 2; font-family: var(--f-mono); font-size: 2.1cqw; font-weight: 600; pointer-events: none; color: var(--sq-dark); }
 .sq.dk .co { color: var(--sq-light); }
 .co.rk { top: .5cqw; left: .7cqw; }
 .co.fl { bottom: .4cqw; right: .7cqw; }
+
+/* arrows (best move in review, hint) */
+.arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.ar { opacity: .88; }
+.ar polyline { stroke: currentColor; stroke-width: .17; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.ar polygon { fill: currentColor; }
+.ar.best { color: var(--good); }
+.ar.hint { color: var(--accent); }
+
+/* eval bar (review) */
+.evalbar { position: relative; width: 26px; flex: none; border-radius: 6px; overflow: hidden; background: #10151c; border: 1px solid var(--line); display: flex; flex-direction: column; justify-content: flex-end; }
+.evalbar[hidden] { display: none; }
+.evalbar.flip { justify-content: flex-start; }
+.evalbar .fill { background: #f4f1ea; height: 50%; transition: height .35s ease; }
+.evalbar .mid { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--accent); opacity: .8; }
+.evalbar .val { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--f-mono); font-size: 11px; font-weight: 600; padding: 3px 0; }
+.evalbar .val.t { top: 0; } .evalbar .val.b { bottom: 0; }
+.evalbar .val.onw { color: #10151c; } .evalbar .val.onb { color: #e8edf3; }
+@media (prefers-reduced-motion: reduce) { .evalbar .fill { transition: none; } }
 
 .promo { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(14,19,26,.72); border-radius: 6px; }
 .promo[hidden] { display: none; }
@@ -69,14 +106,73 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .promo .pw { color: #fff; text-shadow: 0 0 2px #0e131a; }
 .promo .pb { color: #10151c; }
 
-/* panel */
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px; letter-spacing: .01em; }
-.sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-.dial { display: flex; flex-direction: column; gap: 6px; }
-.elo-num { font-family: var(--f-display); font-weight: 800; font-size: clamp(64px, 12vw, 92px); line-height: .95; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.tier { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text); }
-.range { --pct: 47%; -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 6px 0 0; }
+/* your opponent: robot + speech bubble */
+.opp { display: flex; gap: 16px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 16px 14px; min-width: 0; }
+.robot { width: 92px; flex: none; display: block; }
+.robot .eye { fill: var(--accent); transition: all .18s ease; }
+.robot .brow, .robot .mouth { fill: none; stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; transition: d .18s ease; }
+.robot .eyes { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; }
+.robot .bulb { fill: var(--accent); }
+.robot.thinking .bulb { animation: pulse .8s infinite ease-in-out; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.12); } }
+@keyframes pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .robot .eyes, .robot.thinking .bulb { animation: none; } .robot .eye, .robot .brow, .robot .mouth { transition: none; } }
+.bubble { position: relative; flex: 1; min-width: 0; min-height: 112px; background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 12px; }
+.bubble::before { content: ""; position: absolute; left: -8px; top: 26px; width: 14px; height: 14px; background: var(--ink); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+.bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.comm-name { font-family: var(--f-display); font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.switch { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 4px 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+.switch i { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.switch[aria-checked="true"] { color: var(--text); }
+.switch[aria-checked="true"] i { background: var(--accent); }
+.switch[aria-checked="true"] i::after { transform: translateX(14px); background: var(--accent-ink); }
+.comm-log p { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.comm-log p:nth-child(1) { font-weight: 700; font-size: 16px; }
+.comm-log p:nth-child(2) { color: var(--muted); font-size: 14px; margin-top: 5px; }
+.comm-log p:nth-child(3) { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.comm-log p.shout:nth-child(1) { font-family: var(--f-display); font-weight: 800; font-size: clamp(18px, 3.2vw, 25px); line-height: 1.15; color: var(--accent); animation: shake .6s ease-in-out; }
+.comm-log .off-note { color: var(--muted); font-size: 14px; }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-5px) rotate(-.4deg); } 35% { transform: translateX(5px) rotate(.4deg); } 55% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .comm-log p.shout:nth-child(1) { animation: none; } }
+@media (max-width: 520px) { .robot { width: 64px; } .opp { gap: 12px; padding: 12px; } }
+
+/* control panel */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.status { min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; background: var(--ink); border: 1px solid var(--line); font-weight: 700; }
+.status.over { border-color: var(--accent); }
+.status.win { border-color: var(--good); }
+.status.loss { border-color: var(--bad); }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: dotblink 1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dotblink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+
+.moves { height: 150px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-family: var(--f-mono); font-size: 13.5px; display: grid; grid-template-columns: 34px 1fr 1fr; align-content: start; row-gap: 2px; background: var(--ink); }
+.moves .n { color: var(--muted); }
+.moves .m.cur { color: var(--accent); font-weight: 600; }
+.moves .empty { grid-column: 1 / -1; color: var(--muted); font-family: var(--f-body); }
+.moves button.m { background: none; border: 0; padding: 1px 4px; margin: 0 -4px; text-align: left; font: inherit; color: inherit; border-radius: 4px; }
+.moves button.m:hover { background: var(--line); }
+.moves .mk { font-weight: 700; margin-left: 2px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { flex: 1 1 0; min-width: 84px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-weight: 700; font-size: 14px; }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.row[hidden], .btn[hidden] { display: none; }
+
+/* settings strip */
+.settings { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.set-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.set-val { display: inline-flex; align-items: baseline; gap: 10px; }
+.elo-num { font-family: var(--f-display); font-weight: 800; font-size: 34px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tier { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.range { --pct: 47%; -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; }
 .range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--pct), var(--line) var(--pct)); }
 .range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
 .range::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
@@ -87,94 +183,81 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .chip:hover { color: var(--text); border-color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .note { margin: 0; font-size: 12.5px; color: var(--muted); }
-
-.status { min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; background: var(--ink); border: 1px solid var(--line); font-weight: 700; }
-.status.over { border-color: var(--accent); }
-.status.win { border-color: var(--good); }
-.status.loss { border-color: var(--bad); }
-.dots { display: inline-flex; gap: 4px; }
-.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1s infinite ease-in-out; }
-.dots i:nth-child(2) { animation-delay: .15s; }
-.dots i:nth-child(3) { animation-delay: .3s; }
-@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
-
-.moves { height: 168px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-family: var(--f-mono); font-size: 13.5px; display: grid; grid-template-columns: 34px 1fr 1fr; align-content: start; row-gap: 2px; background: var(--ink); }
-.moves .n { color: var(--muted); }
-.moves .m.cur { color: var(--accent); font-weight: 600; }
-.moves .empty { grid-column: 1 / -1; color: var(--muted); font-family: var(--f-body); }
-.row { display: flex; gap: 8px; flex-wrap: wrap; }
-.btn { flex: 1 1 0; min-width: 84px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-weight: 700; font-size: 14px; }
-.btn:hover:not(:disabled) { border-color: var(--muted); }
-.btn:disabled { opacity: .4; cursor: default; }
-.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.btn.primary:hover { filter: brightness(1.08); }
-.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: 2 1 0; min-width: 190px; }
-.seg button { flex: 1; border: 0; background: transparent; padding: 9px 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: 1 1 200px; max-width: 260px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 8px 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--line); color: var(--text); }
 
-/* best-move arrow (review) */
-.arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
-.arrow line { stroke: var(--good); stroke-width: .17; stroke-linecap: round; opacity: .9; }
-.arrow polygon { fill: var(--good); opacity: .9; }
-
-/* commentator */
-.comm { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; min-height: 124px; }
-.comm.off { min-height: 0; }
-.comm.off .comm-log { display: none; }
-.comm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.comm-name { font-family: var(--f-display); font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
-.switch { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 4px 0; color: var(--muted); font-size: 13px; font-weight: 700; }
-.switch i { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
-.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: transform .15s; }
-.switch[aria-checked="true"] { color: var(--text); }
-.switch[aria-checked="true"] i { background: var(--accent); }
-.switch[aria-checked="true"] i::after { transform: translateX(14px); background: var(--accent-ink); }
-.comm-log p { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
-.comm-log p:nth-child(1) { font-weight: 700; font-size: 16px; }
-.comm-log p:nth-child(2) { color: var(--muted); font-size: 14px; margin-top: 4px; }
-.comm-log p:nth-child(3) { color: var(--muted); font-size: 13px; margin-top: 2px; }
-.comm-log p.shout:nth-child(1) { font-family: var(--f-display); font-weight: 800; font-size: clamp(18px, 3.6vw, 26px); line-height: 1.15; color: var(--accent); animation: shake .6s ease-in-out; }
-@keyframes shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-5px) rotate(-.4deg); } 35% { transform: translateX(5px) rotate(.4deg); } 55% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .comm-log p.shout:nth-child(1) { animation: none; } }
-
 /* review */
-.panel.reviewing .dial, .panel.reviewing .only-play { display: none; }
+.panel.reviewing .settings, .panel.reviewing .only-play { display: none; }
 .review { display: flex; flex-direction: column; gap: 12px; }
-.review[hidden], #reviewRow[hidden] { display: none; }
+.review[hidden] { display: none; }
 .acc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .acc > div { background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 0; }
 .acc .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
 .acc .big { font-family: var(--f-display); font-weight: 800; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.acc .cnt { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.stats { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--ink); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stats th { text-align: right; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 12px; }
+.stats th:first-child { text-align: left; }
+.stats td { padding: 3px 12px; text-align: right; font-variant-numeric: tabular-nums; font-family: var(--f-mono); }
+.stats td:first-child { text-align: left; font-family: var(--f-body); }
+.stats tr.zero td { color: var(--muted); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; vertical-align: -1px; background: var(--muted); }
 .graph { width: 100%; height: 72px; display: block; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.rv-note { min-height: 48px; padding: 9px 12px; border-radius: 8px; background: var(--ink); border: 1px solid var(--line); font-size: 14px; }
+.rv-note { min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--ink); border: 1px solid var(--line); font-size: 14px; }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; color: #0e131a; background: var(--muted); }
-.c-best { background: var(--good); } .c-good { background: #9fb4c9; } .c-book { background: #8fa0b3; }
-.c-inacc { background: #f2e27a; } .c-mistake { background: #ff8c42; } .c-blunder { background: var(--bad); }
 .prog { height: 4px; border-radius: 2px; background: var(--line); margin-top: 8px; overflow: hidden; width: 100%; }
 .prog i { display: block; height: 100%; background: var(--accent); }
-.nav .btn { font-size: 20px; line-height: 1; padding: 8px 12px; }
-.moves button.m { background: none; border: 0; padding: 1px 4px; margin: 0 -4px; text-align: left; font: inherit; color: inherit; border-radius: 4px; }
-.moves button.m:hover { background: var(--line); }
-.moves .mk { font-weight: 700; margin-left: 2px; }
-.moves .mk.c-inacc { color: #f2e27a; background: none; } .moves .mk.c-mistake { color: #ff8c42; background: none; } .moves .mk.c-blunder { color: var(--bad); background: none; }
+.nav { flex-wrap: nowrap; }
+.nav .btn { flex: 1 1 0; min-width: 0; font-size: 20px; line-height: 1; padding: 8px 4px; }
+.c-brilliant { background: var(--c-brilliant); } .c-awesome { background: var(--c-awesome); } .c-best { background: var(--c-best); }
+.c-excellent { background: var(--c-excellent); } .c-good { background: var(--c-good); } .c-inacc { background: var(--c-inacc); }
+.c-mistake { background: var(--c-mistake); } .c-miss { background: var(--c-miss); } .c-blunder { background: var(--c-blunder); } .c-book { background: var(--c-book); }
+.moves .mk.c-brilliant { color: var(--c-brilliant); } .moves .mk.c-awesome { color: var(--c-awesome); }
+.moves .mk.c-inacc { color: var(--c-inacc); } .moves .mk.c-mistake { color: var(--c-mistake); }
+.moves .mk.c-miss { color: var(--c-miss); } .moves .mk.c-blunder { color: var(--c-blunder); }
+.moves .mk { background: none; }
 </style>
 </head>
 <body>
 <main class="app">
+  <header class="title">
+    <h1>Elo chess</h1>
+    <p class="sub">Pick a rating, then beat the bot.</p>
+  </header>
+
   <section class="board-col" aria-label="Game">
     <div class="bar" id="barTop"><span class="who"></span><span class="tray"></span><span class="adv"></span></div>
-    <div class="frame">
-      <div class="board" id="board" role="group" aria-label="Chess board"></div>
-      <svg class="arrow" id="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
-      <div class="promo" id="promo" hidden><div class="choices" id="promoChoices"></div></div>
+    <div class="frame-row">
+      <div class="frame">
+        <div class="board" id="board" role="group" aria-label="Chess board"></div>
+        <svg class="arrow" id="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        <div class="promo" id="promo" hidden><div class="choices" id="promoChoices"></div></div>
+      </div>
+      <div class="evalbar" id="evalbar" hidden role="img" aria-label="Evaluation bar">
+        <div class="fill" id="evalFill"></div><i class="mid"></i><span class="val" id="evalVal"></span>
+      </div>
     </div>
     <div class="bar" id="barBot"><span class="who"></span><span class="tray"></span><span class="adv"></span></div>
-    <div class="comm" id="comm">
-      <div class="comm-head">
-        <span class="comm-name">The Commentator</span>
+    <p class="opening" id="opening"></p>
+  </section>
+
+  <section class="opp" id="opp" aria-label="Your opponent">
+    <svg class="robot" id="robot" viewBox="0 0 100 110" aria-hidden="true">
+      <line x1="50" y1="5" x2="50" y2="20" stroke="#5f7893" stroke-width="3" stroke-linecap="round"/>
+      <circle class="bulb" cx="50" cy="6" r="5"/>
+      <rect x="5" y="40" width="9" height="24" rx="3" fill="#263140" stroke="#5f7893" stroke-width="2"/>
+      <rect x="86" y="40" width="9" height="24" rx="3" fill="#263140" stroke="#5f7893" stroke-width="2"/>
+      <rect x="14" y="20" width="72" height="66" rx="16" fill="#263140" stroke="#5f7893" stroke-width="3"/>
+      <rect x="22" y="28" width="56" height="50" rx="10" fill="#0e131a"/>
+      <g class="eyes"><rect class="eye" id="eyeL" x="32" y="38" width="12" height="14" rx="4"/><rect class="eye" id="eyeR" x="56" y="38" width="12" height="14" rx="4"/></g>
+      <path class="brow" id="browL" d=""/><path class="brow" id="browR" d=""/>
+      <path class="mouth" id="mouth" d="M40 66 L60 66"/>
+      <rect x="32" y="90" width="36" height="12" rx="4" fill="#263140" stroke="#5f7893" stroke-width="2"/>
+    </svg>
+    <div class="bubble">
+      <div class="bubble-head">
+        <span class="comm-name">Opponent</span>
         <button class="switch" id="commToggle" role="switch" aria-checked="true"><span>Commentary</span><i></i></button>
       </div>
       <div class="comm-log" id="commLog" role="log" aria-live="polite"></div>
@@ -182,23 +265,11 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
   </section>
 
   <aside class="panel" id="panel">
-    <div>
-      <h1>Elo chess</h1>
-      <p class="sub">Pick a rating, then beat the bot.</p>
-    </div>
-
-    <div class="dial">
-      <div class="elo-num" id="eloNum">800</div>
-      <div class="tier" id="tier">Casual</div>
-      <input class="range" id="elo" type="range" min="100" max="2000" step="50" value="800" aria-label="Bot rating">
-      <div class="presets" id="presets"></div>
-      <p class="note">Changes apply to the bot's next move. The rating is approximate: the bot searches fewer moves ahead and makes more mistakes as the number drops, so it will not match a chess.com rating exactly.</p>
-    </div>
-
     <div class="status" id="status" role="status" aria-live="polite"></div>
 
     <section class="review" id="review" hidden aria-label="Game review">
       <div class="acc" id="acc"></div>
+      <table class="stats" id="stats"></table>
       <svg class="graph" id="graph" viewBox="0 0 300 72" preserveAspectRatio="none" role="img" aria-label="Evaluation graph. Click to jump to a move."></svg>
       <div class="rv-note" id="rvNote"></div>
       <div class="row nav">
@@ -213,19 +284,32 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 
     <div class="row">
       <button class="btn only-play" id="undo">Undo</button>
-      <button class="btn" id="flip">Flip board</button>
+      <button class="btn only-play" id="hint">Hint</button>
+      <button class="btn" id="flip">Flip</button>
       <button class="btn only-play" id="resign">Resign</button>
     </div>
-    <div class="row" id="reviewRow" hidden>
-      <button class="btn primary" id="reviewBtn">Review game</button>
-    </div>
     <div class="row">
-      <div class="seg" id="seg">
-        <button data-side="w" aria-pressed="true">White</button>
-        <button data-side="r" aria-pressed="false">Random</button>
-        <button data-side="b" aria-pressed="false">Black</button>
-      </div>
       <button class="btn primary" id="newgame">New game</button>
+      <button class="btn" id="pgn">Save PGN</button>
+      <button class="btn primary" id="reviewBtn" hidden>Review game</button>
+    </div>
+
+    <div class="settings">
+      <div class="set-head">
+        <span class="set-label">Bot rating</span>
+        <span class="set-val"><span class="elo-num" id="eloNum">800</span><span class="tier" id="tier">Casual</span></span>
+      </div>
+      <input class="range" id="elo" type="range" min="100" max="2000" step="50" value="800" aria-label="Bot rating">
+      <div class="presets" id="presets"></div>
+      <div class="set-head">
+        <span class="set-label">Play as</span>
+        <div class="seg" id="seg">
+          <button data-side="w" aria-pressed="true">White</button>
+          <button data-side="r" aria-pressed="false">Random</button>
+          <button data-side="b" aria-pressed="false">Black</button>
+        </div>
+      </div>
+      <p class="note">Changes apply to the bot's next move. The rating is approximate: it was calibrated against Stockfish's rating scale, which is not the same as chess.com's, so expect it to be a little off.</p>
     </div>
   </aside>
 </main>
@@ -833,15 +917,21 @@ function makeEngine(C) {
   }
 
   // Full-strength evaluation of the current position (for the game review). score is from the side to move.
-  function analyze(maxDepth, budget) {
+  // With margin > 0, gap is how much better the best move is than the runner-up (capped at margin).
+  function analyze(maxDepth, budget, margin) {
+    margin = margin || 0;
     const root = C.legal(false);
-    if (!root.length) return { move: null, score: C.inCheck() ? -MATE : 0, depth: 0 };
+    if (!root.length) return { move: null, score: C.inCheck() ? -MATE : 0, depth: 0, gap: 0 };
     setQ(true);
-    const r = searchRoot(root, maxDepth, budget, 0);
+    const r = searchRoot(root, maxDepth, budget, margin);
+    const ex = (r.scores || []).filter(s => s[2]);
     let top = -INF, mv = root[0];
-    for (const s of r.scores || []) if (s[2] && s[1] > top) { top = s[1]; mv = s[0]; }
+    for (const s of ex) if (s[1] > top) { top = s[1]; mv = s[0]; }
     if (!r.scores) top = evaluate();
-    return { move: mv, score: top, depth: r.depth };
+    let second = -INF;
+    for (const s of ex) if (s[0] !== mv && s[1] > second) second = s[1];
+    const gap = margin ? (second === -INF ? margin : Math.min(margin, top - second)) : 0;
+    return { move: mv, score: top, depth: r.depth, gap };
   }
 
   function perft(depth) {
@@ -865,16 +955,86 @@ function makeEngine(C) {
   const PVAL = [0, 1, 3, 3, 5, 9, 0];
   const PNAME = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
   const TEXT = '\uFE0E';
+  const OPENINGS = [["e2e4 e7e5","King's Pawn Game"],
+["e2e4 e7e5 g1f3 b8c6 f1c4","Italian Game"],
+["e2e4 e7e5 g1f3 b8c6 f1c4 f8c5","Italian Game: Giuoco Piano"],
+["e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 b2b4","Italian Game: Evans Gambit"],
+["e2e4 e7e5 g1f3 b8c6 f1c4 g8f6","Italian Game: Two Knights Defense"],
+["e2e4 e7e5 g1f3 b8c6 f1b5","Ruy Lopez"],
+["e2e4 e7e5 g1f3 b8c6 f1b5 a7a6","Ruy Lopez: Morphy Defense"],
+["e2e4 e7e5 g1f3 b8c6 f1b5 g8f6","Ruy Lopez: Berlin Defense"],
+["e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5c6","Ruy Lopez: Exchange Variation"],
+["e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7","Ruy Lopez: Closed"],
+["e2e4 e7e5 g1f3 b8c6 d2d4","Scotch Game"],
+["e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5","Scotch Game: Classical"],
+["e2e4 e7e5 g1f3 b8c6 b1c3 g8f6","Four Knights Game"],
+["e2e4 e7e5 g1f3 b8c6 b1c3","Three Knights Game"],
+["e2e4 e7e5 g1f3 g8f6","Petrov's Defense"],
+["e2e4 e7e5 g1f3 d7d6","Philidor Defense"],
+["e2e4 e7e5 b1c3","Vienna Game"],
+["e2e4 e7e5 f1c4","Bishop's Opening"],
+["e2e4 e7e5 f2f4","King's Gambit"],
+["e2e4 c7c5","Sicilian Defense"],
+["e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4","Sicilian Defense: Open"],
+["e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6","Sicilian Defense: Najdorf"],
+["e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6","Sicilian Defense: Dragon"],
+["e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 e7e6","Sicilian Defense: Scheveningen"],
+["e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 d7d6","Sicilian Defense: Classical"],
+["e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g7g6","Sicilian Defense: Accelerated Dragon"],
+["e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 b8c6","Sicilian Defense: Taimanov"],
+["e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6","Sicilian Defense: Kan"],
+["e2e4 c7c5 c2c3","Sicilian Defense: Alapin"],
+["e2e4 c7c5 b1c3","Sicilian Defense: Closed"],
+["e2e4 e7e6","French Defense"],
+["e2e4 e7e6 d2d4 d7d5 e4e5","French Defense: Advance"],
+["e2e4 e7e6 d2d4 d7d5 b1d2","French Defense: Tarrasch"],
+["e2e4 e7e6 d2d4 d7d5 b1c3 f8b4","French Defense: Winawer"],
+["e2e4 e7e6 d2d4 d7d5 b1c3 g8f6","French Defense: Classical"],
+["e2e4 e7e6 d2d4 d7d5 e4d5","French Defense: Exchange"],
+["e2e4 c7c6","Caro-Kann Defense"],
+["e2e4 c7c6 d2d4 d7d5 e4e5","Caro-Kann Defense: Advance"],
+["e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5","Caro-Kann Defense: Classical"],
+["e2e4 c7c6 d2d4 d7d5 e4d5","Caro-Kann Defense: Exchange"],
+["e2e4 d7d5","Scandinavian Defense"],
+["e2e4 d7d5 e4d5 d8d5 b1c3 d5a5","Scandinavian Defense: Main Line"],
+["e2e4 d7d6 d2d4 g8f6 b1c3 g7g6","Pirc Defense"],
+["e2e4 g7g6","Modern Defense"],
+["e2e4 g8f6","Alekhine's Defense"],
+["d2d4","Queen's Pawn Game"],
+["d2d4 d7d5 c2c4","Queen's Gambit"],
+["d2d4 d7d5 c2c4 e7e6","Queen's Gambit Declined"],
+["d2d4 d7d5 c2c4 d5c4","Queen's Gambit Accepted"],
+["d2d4 d7d5 c2c4 c7c6","Slav Defense"],
+["d2d4 d7d5 c1f4","London System"],
+["d2d4 d7d5 g1f3 g8f6 c1f4","London System: Classical"],
+["d2d4 d7d5 g1f3 g8f6 e2e3","Colle System"],
+["d2d4 g8f6","Indian Defense"],
+["d2d4 g8f6 c1g5","Trompowsky Attack"],
+["d2d4 g8f6 c2c4 e7e6 b1c3 f8b4","Nimzo-Indian Defense"],
+["d2d4 g8f6 c2c4 e7e6 g1f3 b7b6","Queen's Indian Defense"],
+["d2d4 g8f6 c2c4 g7g6 b1c3 f8g7","King's Indian Defense"],
+["d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2","King's Indian Defense: Classical"],
+["d2d4 g8f6 c2c4 g7g6 b1c3 d7d5","Grunfeld Defense"],
+["c2c4","English Opening"],
+["c2c4 c7c5","English Opening: Symmetrical"],
+["c2c4 e7e5","English Opening: Reversed Sicilian"],
+["g1f3","Reti Opening"],
+["g1f3 d7d5 g2g3","Reti Opening: King's Indian Attack"],
+["f2f4","Bird's Opening"],
+["b2b3","Larsen's Opening"],
+["g2g3","King's Fianchetto Opening"]].map(o => [o[0].split(' '), o[1]]).sort((a, b) => b[0].length - a[0].length);
   const pick = a => a[Math.floor(Math.random() * a.length)];
+  const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
 
   const C = makeCore();
   C.setStart();
 
   const G = { player: 1, history: [], keys: [], over: false, result: null, thinking: false,
               flipped: false, sel: -1, targets: [], last: null, searchId: 0, pref: 'w', elo: 800, resignArm: false,
-              comm: true, log: [], review: null };
+              comm: true, log: [], review: null, mood: 'neutral', hint: null, hintBusy: false, anim: null };
   const $ = id => document.getElementById(id);
   const sqName = s => FILES[s & 7] + (8 - (s >> 3));
+  const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   /* ---------- bot runner (worker, with inline fallback) ---------- */
   let worker = null, pending = new Map(), inline = null;
@@ -882,7 +1042,7 @@ function makeEngine(C) {
     return '(function(){const C=(' + makeCore.toString() + ')();const E=(' + makeEngine.toString() + ')(C);' +
       'onmessage=function(e){const d=e.data;' +
       'if(d.type==="review"){for(const ply of d.plies){C.setStart();for(let i=0;i<ply;i++)C.make(d.moves[i]);' +
-      'const r=E.analyze(d.depth,d.budget);postMessage({id:d.id,type:"prog",ply:ply,move:r.move,score:r.score});}' +
+      'const r=E.analyze(d.depth,d.budget,d.margin);postMessage({id:d.id,type:"prog",ply:ply,move:r.move,score:r.score,gap:r.gap});}' +
       'postMessage({id:d.id,type:"done"});return;}' +
       'C.setStart();for(const m of d.moves)C.make(m);postMessage({id:d.id,move:E.think(d.elo,d.moves)});};})();';
   }
@@ -913,10 +1073,10 @@ function makeEngine(C) {
       cb(I.e.think(elo, moves));
     }, 30);
   }
-  function requestReview(id, moves, plies, depth, budget, onProg, onDone) {
+  function requestReview(id, moves, plies, depth, budget, margin, onProg, onDone) {
     if (worker) {
       pending.set(id, d => { if (d.type === 'prog') onProg(d); else onDone(); });
-      worker.postMessage({ type: 'review', id, moves, plies, depth, budget });
+      worker.postMessage({ type: 'review', id, moves, plies, depth, budget, margin });
       return;
     }
     const I = getInline();
@@ -927,13 +1087,13 @@ function makeEngine(C) {
       const ply = plies[k++];
       I.c.setStart();
       for (let i = 0; i < ply; i++) I.c.make(moves[i]);
-      const r = I.e.analyze(depth, budget);
-      onProg({ ply, move: r.move, score: r.score });
+      const r = I.e.analyze(depth, budget, margin);
+      onProg({ ply, move: r.move, score: r.score, gap: r.gap });
       setTimeout(step, 0);
     })();
   }
   function cancelSearch() {
-    G.searchId++; G.thinking = false; pending.clear();
+    G.searchId++; G.thinking = false; G.hintBusy = false; G.pre = null; G.preSel = -1; pending.clear();
     if (worker) { worker.terminate(); startWorker(); }
   }
   startWorker();
@@ -984,61 +1144,17 @@ function makeEngine(C) {
   }
   const matAt = i => i === 0 ? 0 : G.history[i - 1].mat;
 
-  /* ---------- the commentator ---------- */
-  const LINES = {
-    rookSac: 'HE SACRIFICES... THE ROOOOOOOOOOOOOK',
-    queenSac: 'OH OH OH HE SACKED THE QUEEN AH AH HE SACKED THE QUEEN',
-    start: ['Welcome back to the board! Let\u2019s see what the bot has got.', 'Pieces are set, the crowd is quiet... let\u2019s play!', 'New game! Somebody\u2019s about to have a very good day.'],
-    youCapture: v => [`And you win the ${v}!`, `The ${v} is yours.`, `You take the ${v}. Gobbled up!`],
-    botCapture: v => [`The bot grabs your ${v}.`, `There goes your ${v}!`, `Ouch, your ${v} is gone.`],
-    queenTaken: ['THE QUEEN IS OFF THE BOARD! Everything changes now.', 'The queen has fallen! Hold on to your seats.'],
-    youCheck: ['Check! The bot\u2019s king is sweating.', 'CHECK! Forcing the issue.', 'Check. The bot has to respond.'],
-    botCheck: ['Check on you! Careful now.', 'Your king is under fire!', 'The bot gives check. Find a safe answer.'],
-    castle: ['Castles! King tucked away safely.', 'Castling. Safety first.', 'The king runs for cover.'],
-    enPassant: ['EN PASSANT! Nobody expects it!', 'En passant! The old rule strikes back.'],
-    promoQ: ['A PAWN PROMOTES! From foot soldier to queen!', 'A brand new queen! What a journey.'],
-    promoOther: ['An underpromotion! Now THAT is spicy.', 'Not a queen? Bold choice.'],
-    swingDown: ['That one\u2019s going to leave a mark.', 'You just lost material there. Time to dig in.', 'Ooh. That cost you.'],
-    swingUp: ['THE BOT BLUNDERED! Here\u2019s your chance!', 'Free material! Don\u2019t look a gift horse in the mouth.', 'The bot slipped up. Make it count!'],
-    youFiller: ['Quiet move, but the plot thickens.', 'Solid. Patient. I like it.', 'Developing the position.', 'A calm move before the storm.', 'Interesting choice...'],
-    botFiller: ['The bot responds.', 'The bot thinks that\u2019s best. We\u2019ll see.', 'Calculated.', 'And the bot makes its move.'],
-    win: ['CHECKMATE! YOU DID IT!', 'MATE! The bot never saw it coming!', 'Checkmate! Take a bow.'],
-    loss: ['Checkmate. Brutal. The bot wins this one.', 'Game over, it\u2019s mate. Shake it off, rematch?', 'The bot delivers mate. Ouch.'],
-    stalemate: ['Stalemate! A draw, but what a heartbreak.', 'No legal moves and no check. Stalemate!'],
-    draw: ['A draw. Nobody blinks.', 'Drawn. Honors even.'],
-    resign: ['You resigned. There\u2019s always the next game.', 'White flag raised. Rematch?'],
-    undo: ['Taking it back? I didn\u2019t see anything.', 'Rewinding the tape...'],
-    on: ['The commentator is back in the booth!']
-  };
-  function say(text, shout) {
-    if (!G.comm) return;
-    G.log.push({ text, shout: !!shout });
-    if (G.log.length > 3) G.log.shift();
-    renderComm();
-  }
-  function renderComm() {
-    $('comm').classList.toggle('off', !G.comm);
-    $('commToggle').setAttribute('aria-checked', G.comm ? 'true' : 'false');
-    const log = $('commLog');
-    log.innerHTML = '';
-    for (let i = G.log.length - 1; i >= 0; i--) {
-      const p = document.createElement('p');
-      p.textContent = G.log[i].text;
-      if (G.log[i].shout) p.className = 'shout';
-      log.appendChild(p);
-    }
-  }
-
-  // After C.make(m): did the mover just put a rook or queen where it can be captured for a real loss?
-  function sacrificed(m, mover, victimVal) {
+  // After core.make(m): did the mover put a piece where it can be captured for a real loss?
+  // Returns the piece type sacrificed, or 0. (any = knights and bishops count too; otherwise rooks and queens only.)
+  function sacNet(core, m, mover, victimVal, any) {
     if ((m >> 12) & 7) return 0;
-    const to = (m >> 6) & 63, p = Math.abs(C.b[to]);
-    if (p !== 4 && p !== 5) return 0;
-    const defended = C.attacked(to, mover);
+    const to = (m >> 6) & 63, p = Math.abs(core.b[to]);
+    if (any ? (p < 2 || p > 5) : (p !== 4 && p !== 5)) return 0;
+    const defended = core.attacked(to, mover);
     let low = 99;
-    for (const c of C.gen(true)) {
+    for (const c of core.gen(true)) {
       if (((c >> 6) & 63) !== to) continue;
-      const a = Math.abs(C.b[c & 63]);
+      const a = Math.abs(core.b[c & 63]);
       if (a === 6 && defended) continue;
       if (PVAL[a] < low) low = PVAL[a];
     }
@@ -1047,47 +1163,141 @@ function makeEngine(C) {
     return net <= -2 ? p : 0;
   }
 
-  function commentMove(info) {
+  /* ---------- openings ---------- */
+  const FL = 'abcdefgh';
+  const uciOf = m => FL[m & 7] + (8 - ((m & 63) >> 3)) + FL[(m >> 6) & 7] + (8 - (((m >> 6) & 63) >> 3)) + ((m >> 12) & 7 ? 'xxnbrq'[(m >> 12) & 7] : '');
+  function openingAt(n) {
+    if (!n) return '';
+    const u = G.history.slice(0, n).map(h => uciOf(h.m));
+    for (const o of OPENINGS) if (o[0].length <= u.length && o[0].every((x, i) => x === u[i])) return o[1];
+    return '';
+  }
+
+  /* ---------- your opponent: robot face ---------- */
+  const MOODS = {
+    neutral: { eyes: [[32, 38, 12, 14], [56, 38, 12, 14]], mouth: 'M40 66 L60 66', brows: ['', ''] },
+    happy:   { eyes: [[32, 44, 12, 6], [56, 44, 12, 6]], mouth: 'M36 60 Q50 74 64 60', brows: ['', ''] },
+    smug:    { eyes: [[32, 42, 12, 8], [56, 38, 12, 14]], mouth: 'M38 66 Q52 70 64 60', brows: ['M30 35 L46 39', 'M56 36 L72 33'] },
+    worried: { eyes: [[32, 38, 12, 14], [56, 38, 12, 14]], mouth: 'M38 70 Q50 60 62 70', brows: ['M30 38 L46 33', 'M56 33 L72 38'] },
+    shock:   { eyes: [[31, 36, 14, 18], [55, 36, 14, 18]], mouth: 'M44 62 a6 7 0 1 0 12 0 a6 7 0 1 0 -12 0', brows: ['M30 31 L46 31', 'M54 31 L70 31'] },
+    think:   { eyes: [[35, 38, 12, 14], [59, 38, 12, 14]], mouth: 'M40 66 Q45 62 50 66 T60 66', brows: ['', ''] },
+    sad:     { eyes: [[32, 42, 12, 10], [56, 42, 12, 10]], mouth: 'M38 70 Q50 62 62 70', brows: ['M30 41 L46 36', 'M56 36 L72 41'] }
+  };
+  function autoMood() {
+    const lead = material() * G.player; // > 0: you are ahead
+    return lead >= 3 ? 'worried' : lead <= -3 ? 'smug' : 'neutral';
+  }
+  function renderRobot() {
+    const busy = G.thinking || G.hintBusy || (G.review && G.review.state !== 'done');
+    const name = busy ? 'think' : (G.mood || 'neutral');
+    const M = MOODS[name] || MOODS.neutral;
+    const setRect = (el, r) => { el.setAttribute('x', r[0]); el.setAttribute('y', r[1]); el.setAttribute('width', r[2]); el.setAttribute('height', r[3]); };
+    setRect($('eyeL'), M.eyes[0]); setRect($('eyeR'), M.eyes[1]);
+    $('mouth').setAttribute('d', M.mouth);
+    $('browL').setAttribute('d', M.brows[0]); $('browR').setAttribute('d', M.brows[1]);
+    $('robot').classList.toggle('thinking', !!busy);
+  }
+
+  /* ---------- your opponent: what it says (always first person, talking to you) ---------- */
+  const LINES = {
+    rookSac: 'HE SACRIFICES... THE ROOOOOOOOOOOOOK',
+    queenSac: 'OH OH OH HE SACKED THE QUEEN AH AH HE SACKED THE QUEEN',
+    start: ['Alright, let\u2019s see what you\u2019ve got.', 'Ready when you are. Don\u2019t blink.', 'A new game! I promise to go easy on you. (I won\u2019t.)'],
+    youCapture: v => [`You took my ${v}? Hmm. Noted.`, `My ${v}... fine, take it. I\u2019ll get it back.`, `Ouch, not my ${v}!`],
+    botCapture: v => [`I\u2019ll be taking that ${v}, thanks!`, `Your ${v} is mine now.`, `Mmm, tasty ${v}.`],
+    queenByYou: ['MY QUEEN?! You\u2019ll pay for that.', 'You took my queen... okay, now I\u2019m angry.'],
+    queenByBot: ['Goodbye, queen! Hehehe.', 'I\u2019ve got your queen. Feeling okay?'],
+    youCheck: ['Check?! Okay, okay, I\u2019m handling it.', 'You\u2019re checking my king? Bold.'],
+    botCheck: ['Check! Your king looks nervous.', 'Check. What are you going to do now?'],
+    castleYou: ['Castling, huh? Hiding your king?', 'Tucking the king away. Smart.'],
+    castleBot: ['I\u2019ll castle. Safety first!', 'King\u2019s tucked in. Now we can fight.'],
+    epYou: ['EN PASSANT?! You\u2019re full of surprises.', 'En passant... okay, I walked into that.'],
+    epBot: ['En passant! Bet you forgot that rule.', 'Surprise! En passant.'],
+    promoYou: ['A new queen for you? That\u2019s... not ideal for me.', 'Congratulations on the promotion. Ugh.'],
+    promoYouUnder: ['An underpromotion? Okay, that\u2019s creative.'],
+    promoBot: ['Look, I got a new queen!', 'Promotion! Say hello to my new queen.'],
+    promoBotUnder: ['Underpromotion! I\u2019m feeling fancy.'],
+    swingDown: ['Thanks for the gift!', 'I think you just dropped something. I\u2019m not giving it back.', 'Oh, was that a blunder? Hehe.'],
+    swingUp: ['Hmm. I may have blundered there. Don\u2019t get used to it.', 'Okay, that one\u2019s on me... you\u2019re winning material.', 'Ugh. I missed that.'],
+    youFiller: ['Interesting. Let me think...', 'Hmm, not what I expected.', 'Developing nicely. I see.', 'Solid. I\u2019ll have to be careful.'],
+    botFiller: ['My move.', 'Calculating...', 'I like this move.', 'How about that?'],
+    win: ['Checkmate... you got me! Well played.', 'I... lost? Rematch. Now.'],
+    loss: ['CHECKMATE! Better luck next time.', 'That\u2019s mate. Good game though!'],
+    stalemate: ['Stalemate?! I can\u2019t believe it.', 'Stalemate. Nobody wins. Awkward.'],
+    draw: ['A draw. I\u2019ll take it.', 'Even game, even honor.'],
+    resign: ['You resigned? Good game!', 'Giving up already? Fair enough.'],
+    undo: ['Taking it back? I\u2019ll pretend I didn\u2019t see anything.', 'Rewinding the tape...'],
+    on: ['I\u2019m back! Did you miss me?'],
+    hint1: p => [`Hmm... what could your ${p} be doing?`, `I\u2019d think about that ${p}. Just saying.`],
+    hint2: s => [`Maybe ${s}? Don\u2019t tell anyone I helped.`, `Try ${s}. You didn\u2019t hear it from me.`]
+  };
+  function say(text, shout, mood) {
+    if (mood) G.mood = mood;
     if (!G.comm) return;
+    G.log.push({ text, shout: !!shout });
+    if (G.log.length > 3) G.log.shift();
+  }
+  function renderComm() {
+    $('commToggle').setAttribute('aria-checked', G.comm ? 'true' : 'false');
+    const log = $('commLog');
+    log.innerHTML = '';
+    const add = (text, cls) => { const p = document.createElement('p'); p.textContent = text; if (cls) p.className = cls; log.appendChild(p); };
+    if (!G.comm) { add('Commentary is off. Flip the switch and I\u2019ll start talking again.', 'off-note'); return; }
+    if (G.review && G.review.talk) { add(G.review.talk); return; }
+    for (let i = G.log.length - 1; i >= 0; i--) add(G.log[i].text, G.log[i].shout ? 'shout' : '');
+  }
+
+  function commentMove(info) {
     const you = info.mover === G.player, L = G.history.length;
+    const sacMood = you ? 'shock' : 'smug';
     let said = false;
-    if (info.sac === 5) { say(LINES.queenSac, true); said = true; }
-    else if (info.sac === 4) { say(LINES.rookSac, true); said = true; }
+    if (info.sac === 5) { say(LINES.queenSac, true, sacMood); said = true; }
+    else if (info.sac === 4) { say(LINES.rookSac, true, sacMood); said = true; }
     if (G.over) { commentEnd(); return; }
     if (said) return;
-    if (info.promo) { say(pick(info.promo === 5 ? LINES.promoQ : LINES.promoOther)); return; }
+    if (info.promo) {
+      const q = info.promo === 5;
+      say(pick(you ? (q ? LINES.promoYou : LINES.promoYouUnder) : (q ? LINES.promoBot : LINES.promoBotUnder)), false, you ? 'worried' : 'happy');
+      return;
+    }
     if (!you && L >= 2) {
       const swing = (matAt(L) - matAt(L - 2)) * G.player;
-      if (swing <= -3) { say(pick(LINES.swingDown)); return; }
-      if (swing >= 3) { say(pick(LINES.swingUp)); return; }
+      if (swing <= -3) { say(pick(LINES.swingDown), false, 'smug'); return; }
+      if (swing >= 3) { say(pick(LINES.swingUp), false, 'sad'); return; }
     }
-    if (info.victim === 5) { say(pick(LINES.queenTaken)); return; }
-    if (info.check) { say(pick(you ? LINES.youCheck : LINES.botCheck)); return; }
-    if (info.flag & 2) { say(pick(LINES.castle)); return; }
-    if (info.flag & 1) { say(pick(LINES.enPassant)); return; }
-    if (info.victim) { say(pick((you ? LINES.youCapture : LINES.botCapture)(PNAME[info.victim]))); return; }
+    if (info.victim === 5) { say(pick(you ? LINES.queenByYou : LINES.queenByBot), false, you ? 'shock' : 'smug'); return; }
+    if (info.check) { say(pick(you ? LINES.youCheck : LINES.botCheck), false, you ? 'worried' : 'smug'); return; }
+    if (info.flag & 2) { say(pick(you ? LINES.castleYou : LINES.castleBot), false, 'neutral'); return; }
+    if (info.flag & 1) { say(pick(you ? LINES.epYou : LINES.epBot), false, you ? 'shock' : 'smug'); return; }
+    if (info.victim) { say(pick((you ? LINES.youCapture : LINES.botCapture)(PNAME[info.victim])), false, you ? 'worried' : 'smug'); return; }
+    G.mood = autoMood();
     if (Math.random() < 0.3) say(pick(you ? LINES.youFiller : LINES.botFiller));
   }
   function commentEnd() {
     const r = G.result;
     if (!r) return;
-    if (r.type === 'mate') say(pick(r.winner === G.player ? LINES.win : LINES.loss));
-    else if (r.type === 'stalemate') say(pick(LINES.stalemate));
-    else if (r.type === 'resign') say(pick(LINES.resign));
-    else say(pick(LINES.draw));
+    if (r.type === 'mate') {
+      const won = r.winner === G.player;
+      say(pick(won ? LINES.win : LINES.loss), false, won ? 'sad' : 'happy');
+    }
+    else if (r.type === 'stalemate') say(pick(LINES.stalemate), false, 'shock');
+    else if (r.type === 'resign') say(pick(LINES.resign), false, 'happy');
+    else say(pick(LINES.draw), false, 'neutral');
   }
 
   /* ---------- game flow ---------- */
+  function clearHint() { G.hint = null; G.hintBusy = false; }
+
   function newGame() {
     cancelSearch();
     C.setStart();
-    G.review = null;
-    G.history = []; G.keys = [C.key()]; G.over = false; G.result = null; G.last = null;
-    G.sel = -1; G.targets = []; G.resignArm = false;
+    G.review = null; clearHint();
+    G.history = []; G.keys = [C.key()]; G.over = false; G.result = null; G.last = null; G.anim = null;
+    G.sel = -1; G.targets = []; G.resignArm = false; G.pre = null; G.preSel = -1;
     G.player = G.pref === 'w' ? 1 : G.pref === 'b' ? -1 : (Math.random() < 0.5 ? 1 : -1);
     G.flipped = G.player === -1;
     hidePromo();
-    G.log = [];
+    G.log = []; G.mood = 'neutral';
     say(pick(LINES.start));
     render();
     if (C.st.turn !== G.player) botMove();
@@ -1099,7 +1309,7 @@ function makeEngine(C) {
                    victim: (flag & 1) ? 1 : Math.abs(C.b[to]), sac: 0, check: false };
     const base = sanBase(m);
     const cap = C.make(m);
-    if (!quiet && G.comm) info.sac = sacrificed(m, mover, PVAL[info.victim]);
+    if (!quiet) info.sac = sacNet(C, m, mover, PVAL[info.victim], false);
     let suffix = '';
     if (C.inCheck()) suffix = C.legal(false).length ? '+' : '#';
     info.check = suffix === '+';
@@ -1107,12 +1317,16 @@ function makeEngine(C) {
     G.keys.push(C.key());
     G.last = [from, to];
     G.sel = -1; G.targets = [];
+    clearHint();
     const s = status();
     if (s) { G.over = true; G.result = s; }
     if (quiet) return;
+    G.anim = { from, to };
     commentMove(info);
     render();
     if (!G.over && C.st.turn !== G.player) botMove();
+    else if (!G.over && G.pre) tryPremove();
+    else G.pre = null;
   }
 
   function botMove() {
@@ -1133,7 +1347,7 @@ function makeEngine(C) {
 
   function undo() {
     if (!G.history.length || G.review) return;
-    cancelSearch();
+    cancelSearch(); clearHint();
     const pop = () => {
       const h = G.history.pop();
       C.unmake(h.m); G.keys.pop();
@@ -1147,7 +1361,7 @@ function makeEngine(C) {
     hidePromo();
     const s = status();
     if (s) { G.over = true; G.result = s; }
-    say(pick(LINES.undo));
+    say(pick(LINES.undo), false, 'neutral');
     render();
     if (!G.over && C.st.turn !== G.player) botMove();
   }
@@ -1165,11 +1379,99 @@ function makeEngine(C) {
     render();
   }
 
+  function canHint() { return !G.over && !G.review && !G.thinking && !G.hintBusy && C.st.turn === G.player && $('promo').hidden; }
+  function hint() {
+    if (!canHint()) return;
+    if (G.hint) {
+      if (G.hint.level === 1) { G.hint.level = 2; say(pick(LINES.hint2(G.hint.san)), false, 'happy'); render(); }
+      return;
+    }
+    G.hintBusy = true; render();
+    const id = ++G.searchId;
+    requestReview(id, G.history.map(h => h.m), [G.history.length], 7, 500, 0, d => {
+      if (id !== G.searchId) return;
+      G.hintBusy = false;
+      if (d.move == null) { render(); return; }
+      G.hint = { move: d.move, level: 1, san: sanBase(d.move), piece: Math.abs(C.b[d.move & 63]), from: d.move & 63 };
+      say(pick(LINES.hint1(PNAME[G.hint.piece])), false, 'think');
+      render();
+    }, () => { if (id === G.searchId && G.hintBusy) { G.hintBusy = false; render(); } });
+  }
+
+  /* ---------- PGN ---------- */
+  function buildPgn() {
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    const date = d.getFullYear() + '.' + z(d.getMonth() + 1) + '.' + z(d.getDate());
+    let res = '*';
+    if (G.over && G.result) {
+      const r = G.result;
+      res = r.type === 'mate' ? (r.winner === 1 ? '1-0' : '0-1') : r.type === 'resign' ? (G.player === 1 ? '0-1' : '1-0') : '1/2-1/2';
+    }
+    const bot = 'Elo chess bot (' + G.elo + ')';
+    const op = openingAt(G.history.length);
+    const hdr = [['Event', 'Casual game'], ['Site', 'Elo chess'], ['Date', date], ['Round', '-'],
+      ['White', G.player === 1 ? 'You' : bot], ['Black', G.player === 1 ? bot : 'You'], ['Result', res]];
+    hdr.push([G.player === 1 ? 'BlackElo' : 'WhiteElo', String(G.elo)]);
+    if (op) hdr.push(['Opening', op]);
+    let moves = '';
+    G.history.forEach((h, i) => { moves += (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + h.san + ' '; });
+    moves += res;
+    const words = moves.split(' '), lines = [];
+    let cur = '';
+    for (const w of words) { if ((cur + ' ' + w).trim().length > 80) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
+    lines.push(cur);
+    return hdr.map(h => '[' + h[0] + ' "' + h[1] + '"]').join('\n') + '\n\n' + lines.join('\n') + '\n';
+  }
+  function downloadPgn() {
+    if (!G.history.length) return;
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    const blob = new Blob([buildPgn()], { type: 'application/x-chess-pgn' });
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    a.href = url; a.download = 'elo-chess-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '.pgn';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  /* ---------- arrows ---------- */
+  function arrowSvg(from, to, piece, cls) {
+    const pt = sq => { const col = G.flipped ? 7 - (sq & 7) : sq & 7, row = G.flipped ? 7 - (sq >> 3) : sq >> 3; return [col + .5, row + .5]; };
+    const a = pt(from), z = pt(to);
+    let pts = [a, z], last = [a, z];
+    if (piece === 2) { // knights go up and over, in an L
+      const corner = Math.abs(z[0] - a[0]) > Math.abs(z[1] - a[1]) ? [z[0], a[1]] : [a[0], z[1]];
+      pts = [a, corner, z]; last = [corner, z];
+    }
+    const dx = last[1][0] - last[0][0], dy = last[1][1] - last[0][1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const tip = [z[0] - ux * .08, z[1] - uy * .08], base = [tip[0] - ux * .36, tip[1] - uy * .36];
+    const line = pts.slice(0, -1).concat([base]).map(p => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(' ');
+    const poly = tip[0].toFixed(3) + ',' + tip[1].toFixed(3) + ' ' + (base[0] - uy * .22).toFixed(3) + ',' + (base[1] + ux * .22).toFixed(3) + ' ' + (base[0] + uy * .22).toFixed(3) + ',' + (base[1] - ux * .22).toFixed(3);
+    return '<g class="ar ' + cls + '"><polyline points="' + line + '"/><polygon points="' + poly + '"/></g>';
+  }
+  function renderArrows() {
+    const el = $('arrow');
+    let html = '';
+    const R = G.review;
+    if (R) {
+      if (R.ply > 0) {
+        const i = R.ply - 1, bm = R.best[i];
+        if (bm != null) {
+          C.unmake(G.history[i].m);
+          const piece = Math.abs(C.b[bm & 63]);
+          C.make(G.history[i].m);
+          html = arrowSvg(bm & 63, (bm >> 6) & 63, piece, 'best');
+        }
+      }
+    } else if (G.hint && G.hint.level === 2) html = arrowSvg(G.hint.move & 63, (G.hint.move >> 6) & 63, G.hint.piece, 'hint');
+    el.innerHTML = html;
+  }
+
   /* ---------- game review ---------- */
   const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
   const clampCp = s => Math.max(-2000, Math.min(2000, s));
-  const CLS_LABEL = { best: 'Best', good: 'Good', book: 'Book', inacc: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
-  const CLS_MARK = { inacc: '?!', mistake: '?', blunder: '??' };
+  const LABELS = ['brilliant', 'awesome', 'best', 'excellent', 'good', 'inacc', 'mistake', 'miss', 'blunder'];
+  const CLS_LABEL = { brilliant: 'Brilliant', awesome: 'Awesome', best: 'Best', excellent: 'Excellent', good: 'Good', inacc: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder', book: 'Book' };
+  const CLS_MARK = { brilliant: '!!', awesome: '!', inacc: '?!', mistake: '?', miss: '\u00D7', blunder: '??' };
   const bookCache = new Map();
   function inBookAt(i) { // is the move at index i still inside the opening book?
     if (bookCache.has(i)) return bookCache.get(i);
@@ -1180,25 +1482,41 @@ function makeEngine(C) {
 
   function startReview() {
     if (!G.over || !G.history.length || G.review) return;
-    cancelSearch();
+    cancelSearch(); clearHint();
     const n = G.history.length;
     bookCache.clear();
-    G.review = { ply: n, state: 'running', done: 0, total: n + 1, score: new Array(n + 1).fill(null),
-                 best: new Array(n + 1).fill(null), cls: [], delta: [], acc: { 1: null, '-1': null }, cnt: {} };
+    const R = { ply: n, state: 'running', done: 0, total: n + 1, intro: true, talk: '',
+                score: new Array(n + 1).fill(null), best: new Array(n + 1).fill(null), gap: new Array(n + 1).fill(0),
+                cls: [], delta: [], wb: [], wa: [], isBest: [], sacs: [], nLegal: [],
+                acc: { 1: null, '-1': null }, cnt: {} };
+    // facts about each move that need the position before it
+    const core = makeCore(); core.setStart();
+    for (const h of G.history) {
+      R.nLegal.push(core.legal(false).length);
+      const mover = core.st.turn, flag = h.m >> 15, to = (h.m >> 6) & 63;
+      const victim = (flag & 1) ? 1 : Math.abs(core.b[to]);
+      core.make(h.m);
+      R.sacs.push(sacNet(core, h.m, mover, PVAL[victim], true));
+    }
+    G.review = R;
     render();
     const plies = []; for (let i = 0; i <= n; i++) plies.push(i);
     runReview(plies, 6, 220, () => {
-      const R = G.review;
       computeReview();
-      const sus = R.cls.map((c, i) => [c, i]).filter(x => x[0] === 'inacc' || x[0] === 'mistake' || x[0] === 'blunder')
-        .sort((a, b) => R.delta[b[1]] - R.delta[a[1]]).slice(0, 9);
+      const cand = [];
+      R.cls.forEach((c, i) => {
+        if (c === 'inacc' || c === 'mistake' || c === 'miss' || c === 'blunder') cand.push([R.delta[i] + 20, i]);
+        else if (R.sacs[i] && c !== 'book') cand.push([10, i]);
+        else if (c === 'best' && R.gap[i] >= 120 && R.nLegal[i] > 1) cand.push([5, i]);
+      });
+      cand.sort((a, b) => b[0] - a[0]);
       const set = new Set();
-      for (const x of sus) { set.add(x[1]); set.add(x[1] + 1); }
+      for (const x of cand.slice(0, 10)) { set.add(x[1]); set.add(x[1] + 1); }
       const again = [...set].sort((a, b) => a - b);
-      if (!again.length) { R.state = 'done'; render(); return; }
+      if (!again.length) { computeReview(); R.state = 'done'; render(); return; }
       R.state = 'refining';
       render();
-      runReview(again, 10, 800, () => { computeReview(); R.state = 'done'; render(); });
+      runReview(again, 10, 600, () => { computeReview(); R.state = 'done'; render(); });
     });
   }
   let lastRender = 0;
@@ -1206,28 +1524,38 @@ function makeEngine(C) {
   function runReview(plies, depth, budget, then) {
     const id = ++G.searchId, R = G.review;
     R.done = 0; R.total = plies.length;
-    requestReview(id, G.history.map(h => h.m), plies, depth, budget, d => {
+    requestReview(id, G.history.map(h => h.m), plies, depth, budget, 120, d => {
       if (id !== G.searchId || !G.review) return;
-      R.score[d.ply] = d.score; R.best[d.ply] = d.move; R.done++;
+      R.score[d.ply] = d.score; R.best[d.ply] = d.move; R.gap[d.ply] = d.gap || 0; R.done++;
       computeReview(); throttledRender();
     }, () => { if (id === G.searchId && G.review) then(); });
   }
   function computeReview() {
     const R = G.review, n = G.history.length;
     const accs = { 1: [], '-1': [] };
-    R.cnt = { 1: { inacc: 0, mistake: 0, blunder: 0 }, '-1': { inacc: 0, mistake: 0, blunder: 0 } };
+    R.cnt = { 1: { book: 0 }, '-1': { book: 0 } };
+    for (const c of [1, -1]) for (const l of LABELS) R.cnt[c][l] = 0;
     R.cls = new Array(n).fill(null); R.delta = new Array(n).fill(0);
     for (let i = 0; i < n; i++) {
       if (R.score[i] == null || R.score[i + 1] == null) continue;
-      const mover = i % 2 === 0 ? 1 : -1;
       if (inBookAt(i)) { R.cls[i] = 'book'; continue; }
-      let d = Math.max(0, winPct(clampCp(R.score[i])) - winPct(clampCp(-R.score[i + 1])));
-      const isBest = G.history[i].m === R.best[i];
-      if (isBest) d = 0;
-      R.delta[i] = d;
-      const c = isBest || d < 1 ? 'best' : d < 5 ? 'good' : d < 10 ? 'inacc' : d < 20 ? 'mistake' : 'blunder';
+      R.wb[i] = winPct(clampCp(R.score[i]));
+      R.wa[i] = winPct(clampCp(-R.score[i + 1]));
+      R.isBest[i] = G.history[i].m === R.best[i];
+      R.delta[i] = R.isBest[i] ? 0 : Math.max(0, R.wb[i] - R.wa[i]);
+    }
+    for (let i = 0; i < n; i++) {
+      if (R.score[i] == null || R.score[i + 1] == null) continue;
+      const mover = i % 2 === 0 ? 1 : -1;
+      if (R.cls[i] === 'book') { R.cnt[mover].book++; continue; }
+      const d = R.delta[i], wb = R.wb[i], wa = R.wa[i];
+      const prevD = i > 0 && R.cls[i - 1] && R.cls[i - 1] !== 'book' ? R.delta[i - 1] : 0;
+      let c = (R.isBest[i] || d < 0.5) ? 'best' : d < 2 ? 'excellent' : d < 5 ? 'good' : d < 10 ? 'inacc' : d < 20 ? 'mistake' : 'blunder';
+      if (d <= 2 && R.sacs[i] && wa >= 45 && wb <= 92) c = 'brilliant';
+      else if (c === 'best' && R.isBest[i] && R.gap[i] >= 120 && R.nLegal[i] > 1 && wb > 8 && wb < 92) c = 'awesome';
+      else if ((c === 'inacc' || c === 'mistake') && (prevD >= 10 || (wb >= 75 && wa < wb - 10))) c = 'miss';
       R.cls[i] = c;
-      if (R.cnt[mover][c] !== undefined) R.cnt[mover][c]++;
+      R.cnt[mover][c]++;
       accs[mover].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * d) - 3.1669)));
     }
     for (const c of [1, -1]) R.acc[c] = accs[c].length ? accs[c].reduce((x, y) => x + y, 0) / accs[c].length : null;
@@ -1235,50 +1563,159 @@ function makeEngine(C) {
   function goTo(p) {
     const R = G.review, n = G.history.length;
     p = Math.max(0, Math.min(n, p));
+    const prev = R.ply;
     while (R.ply > p) { C.unmake(G.history[R.ply - 1].m); R.ply--; }
     while (R.ply < p) { C.make(G.history[R.ply].m); R.ply++; }
     const l = G.history[R.ply - 1];
     G.last = l ? [l.m & 63, (l.m >> 6) & 63] : null;
+    G.anim = p === prev + 1 && l ? { from: l.m & 63, to: (l.m >> 6) & 63 } : null;
+    R.intro = false;
     render();
   }
   function exitReview() {
     if (!G.review) return;
     cancelSearch();
+    G.anim = null;
     goTo(G.history.length);
-    G.review = null;
+    G.review = null; G.mood = autoMood();
     render();
   }
-  function evalText(i) {
-    const s = G.review.score[i];
-    if (s == null) return '';
-    const w = (i % 2 === 0 ? 1 : -1) * s;
-    if (Math.abs(w) > 20000) return w > 0 ? 'White mates' : 'Black mates';
-    return (w >= 0 ? '+' : '\u2212') + (Math.abs(w) / 100).toFixed(1);
+  function fmtEval(cp, signed) { // cp from White's point of view
+    if (Math.abs(cp) > 20000) { const k = 30000 - Math.abs(cp); return k <= 0 ? '#' : (signed ? (cp > 0 ? '+' : '\u2212') : '') + 'M' + Math.ceil(k / 2); }
+    const v = (Math.abs(cp) / 100).toFixed(1);
+    return signed ? (cp >= 0 ? '+' : '\u2212') + v : v;
   }
-  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  const whiteCp = (R, i) => R.score[i] == null ? null : (i % 2 === 0 ? 1 : -1) * R.score[i];
+
+  // What the opponent says about the move that was just shown (the board is at R.ply)
+  function moveFacts(m) { // call with the board in the position before m
+    const from = m & 63, to = (m >> 6) & 63, flag = m >> 15;
+    const piece = Math.abs(C.b[from]), victim = (flag & 1) ? 1 : Math.abs(C.b[to]);
+    const san = sanBase(m);
+    C.make(m);
+    const check = C.inCheck(), mate = check && C.legal(false).length === 0;
+    C.unmake(m);
+    return { piece, victim, promo: (m >> 12) & 7, castle: !!(flag & 2), check, mate, san: san + (mate ? '#' : check ? '+' : '') };
+  }
+  function tacticText(f, you) { // `you`: the mover is the player. Always starts with "the best move was", so it can open a sentence once capitalised
+    const mine = you ? 'my' : 'your', head = 'the best move was ' + f.san;
+    if (f.mate) return head + ', which was checkmate';
+    if (f.victim) return head + ', capturing ' + mine + ' ' + PNAME[f.victim];
+    if (f.check) return head + ', giving check';
+    if (f.promo) return head + ', promoting the pawn';
+    if (f.castle) return head + ', castling to safety';
+    return head;
+  }
+  function consText(r, you) { // r: the opponent's best reply to the mover's move
+    if (!r) return '';
+    let t = ' That lets ' + (you ? 'me' : 'you') + ' play ' + r.san;
+    if (r.mate) t += ', which is checkmate';
+    else if (r.victim >= 2) t += ', capturing ' + (you ? 'your' : 'my') + ' ' + PNAME[r.victim];
+    else if (r.check) t += ' with check';
+    else return '';
+    return t + '.';
+  }
+  function reviewTalk(R) {
+    const n = G.history.length, ply = R.ply;
+    if (R.state !== 'done' && ply === n && R.intro) return ['Hold on, I\u2019m replaying the whole game in my head...', 'think'];
+    if (R.intro && R.state === 'done') {
+      const a1 = R.acc[G.player], a2 = R.acc[-G.player];
+      const bl = R.cnt[G.player].blunder;
+      let t = 'Okay, here\u2019s my read: you played at ' + (a1 == null ? '?' : Math.round(a1)) + '% accuracy, I managed ' + (a2 == null ? '?' : Math.round(a2)) + '%.';
+      t += bl ? ' You had ' + bl + (bl === 1 ? ' blunder' : ' blunders') + '. ' : ' ';
+      t += 'Click through the moves and I\u2019ll tell you what I think.';
+      return [t, 'neutral'];
+    }
+    if (ply === 0) return ['This is where it all began. Step forward and I\u2019ll talk you through it.', 'neutral'];
+    const i = ply - 1, c = R.cls[i], h = G.history[i], mover = i % 2 === 0 ? 1 : -1, you = mover === G.player;
+    if (!c) return ['Hmm, let me think about this one...', 'think'];
+    const T = arr => arr[(i * 7 + 3) % arr.length];
+    const san = h.san;
+    const bm = R.best[i];
+    let bestF = null, playedF = null;
+    C.unmake(h.m);
+    if (bm != null && bm !== h.m) bestF = moveFacts(bm);
+    C.make(h.m);
+    const rm = ply < n ? R.best[ply] : null;
+    const replyF = rm != null ? moveFacts(rm) : null;
+    const sac = PNAME[R.sacs[i]] || 'piece';
+    const tac = bestF ? tacticText(bestF, you) : '';
+    const cons = consText(replyF, you);
+    const op = openingAt(ply);
+    let t = '';
+    if (you) {
+      switch (c) {
+        case 'brilliant': t = T([`WAIT. You sacrificed your ${sac} with ${san}... and it actually works?! Brilliant.`, `${san}!! A sound sacrifice. I did NOT see that coming.`]); break;
+        case 'awesome': t = T([`${san}. The only move that holds it together, and you found it. Awesome.`, `Great find with ${san}. Most players would miss that.`]); break;
+        case 'best': t = T([`${san} is exactly what I would have played.`, `Spot on. ${san} was the best move.`, `Nothing to criticize about ${san}. Annoying.`]); break;
+        case 'excellent': t = T([`${san} is an excellent move. Hard to complain.`, `Very strong, ${san}. I\u2019m a little worried.`]); break;
+        case 'good': t = bestF ? T([`${san} is a good move, but ${tac}.`, `That was fine, but ${tac}.`]) : `${san} is a good move.`; break;
+        case 'inacc': t = `A small slip with ${san}.` + (bestF ? ' ' + cap1(tac) + '.' : '') + cons; break;
+        case 'mistake': t = `${san} is a mistake.` + (bestF ? ' ' + cap1(tac) + '.' : '') + cons; break;
+        case 'miss': t = bestF ? T([`That was decent, but you missed a tactic: ${tac}.`, `You missed something! ${cap1(tac)}.`]) : `You missed a chance there.`; t += cons; break;
+        case 'blunder': t = `Oof, ${san} is a blunder.` + (cons || (bestF ? ' ' + cap1(tac) + '.' : '')); break;
+        default: t = `${san}: a standard opening move` + (op ? ' in the ' + op : '') + '.';
+      }
+    } else {
+      switch (c) {
+        case 'brilliant': t = `I sacrificed my ${sac} with ${san}. Did you see that coming?`; break;
+        case 'awesome': t = `${san}. The only move, and I found it.`; break;
+        case 'best': t = T([`I played ${san}. Exactly as planned.`, `${san}. That\u2019s what I wanted.`]); break;
+        case 'excellent': case 'good': t = `${san}. A solid move from me.`; break;
+        case 'inacc': t = `I slipped a little with ${san}.` + (bestF ? ' ' + cap1(tac) + '.' : '') + cons; break;
+        case 'mistake': t = `${san} was a mistake on my part.` + (bestF ? ' ' + cap1(tac) + '.' : '') + cons; break;
+        case 'miss': t = `I missed a chance there.` + (bestF ? ' ' + cap1(tac) + '.' : '') + cons; break;
+        case 'blunder': t = `Ugh. ${san} was a blunder.` + (cons || (bestF ? ' ' + cap1(tac) + '.' : '')); break;
+        default: t = `${san}: just a standard opening move` + (op ? ' in the ' + op : '') + '.';
+      }
+    }
+    const MOOD_YOU = { brilliant: 'shock', awesome: 'worried', best: 'worried', excellent: 'worried', good: 'neutral', inacc: 'neutral', mistake: 'smug', miss: 'smug', blunder: 'smug', book: 'neutral' };
+    const MOOD_BOT = { brilliant: 'smug', awesome: 'smug', best: 'happy', excellent: 'happy', good: 'neutral', inacc: 'worried', mistake: 'sad', miss: 'sad', blunder: 'sad', book: 'neutral' };
+    return [t, (you ? MOOD_YOU : MOOD_BOT)[c] || 'neutral'];
+  }
+
+  function renderEvalBar() {
+    const R = G.review, bar = $('evalbar');
+    bar.hidden = !R;
+    if (!R) return;
+    const cp = whiteCp(R, R.ply);
+    const w = cp == null ? 50 : winPct(clampCp(cp));
+    $('evalFill').style.height = w.toFixed(1) + '%';
+    bar.classList.toggle('flip', G.flipped);
+    const whiteLead = w >= 50, atBottom = G.flipped ? !whiteLead : whiteLead;
+    const val = $('evalVal');
+    val.className = 'val ' + (atBottom ? 'b' : 't') + (whiteLead ? ' onw' : ' onb');
+    val.textContent = cp == null ? '' : fmtEval(cp, false);
+    bar.setAttribute('aria-label', 'Evaluation ' + (cp == null ? 'not ready' : fmtEval(cp, true)));
+  }
 
   function renderReviewPanel() {
     const R = G.review, panel = $('panel');
     panel.classList.toggle('reviewing', !!R);
     $('review').hidden = !R;
-    const arrow = $('arrow');
-    arrow.innerHTML = '';
+    renderEvalBar();
     if (!R) return;
     const n = G.history.length;
 
     let html = '';
-    for (const c of [1, -1]) {
-      const a = R.acc[c], k = R.cnt[c] || {};
-      html += '<div><div class="lbl">' + (c === G.player ? 'You' : 'Bot') + ' \u00B7 ' + (c === 1 ? 'White' : 'Black') + '</div>' +
-        '<div class="big">' + (a == null ? '\u2013' : Math.round(a) + '%') + '</div>' +
-        '<div class="cnt">' + (a == null ? 'accuracy' : plural(k.blunder || 0, 'blunder') + ' \u00B7 ' + plural(k.mistake || 0, 'mistake') + ' \u00B7 ' + (k.inacc === 1 ? '1 inaccuracy' : (k.inacc || 0) + ' inaccuracies')) + '</div></div>';
+    for (const c of [G.player, -G.player]) {
+      const a = R.acc[c];
+      html += '<div><div class="lbl">' + (c === G.player ? 'You' : 'Bot') + ' \u00B7 ' + (c === 1 ? 'White' : 'Black') + ' accuracy</div>' +
+        '<div class="big">' + (a == null ? '\u2013' : Math.round(a) + '%') + '</div></div>';
     }
     $('acc').innerHTML = html;
 
+    let rows = '<tr><th>Moves</th><th>You</th><th>Bot</th></tr>';
+    for (const l of LABELS) {
+      const y = (R.cnt[G.player] || {})[l] || 0, b = (R.cnt[-G.player] || {})[l] || 0;
+      rows += '<tr' + (y + b === 0 ? ' class="zero"' : '') + '><td><span class="dot c-' + l + '"></span>' + CLS_LABEL[l] + '</td><td>' + y + '</td><td>' + b + '</td></tr>';
+    }
+    $('stats').innerHTML = rows;
+
     const W = 300, H = 72, mid = H / 2;
     const xy = i => {
-      const s = R.score[i];
-      const w = s == null ? 0 : Math.max(-800, Math.min(800, (i % 2 === 0 ? 1 : -1) * s));
+      const s = whiteCp(R, i);
+      const w = s == null ? 0 : Math.max(-800, Math.min(800, s));
       return [n ? i / n * W : 0, mid - w / 800 * (mid - 3)];
     };
     let d = '';
@@ -1298,30 +1735,62 @@ function makeEngine(C) {
       let t = '';
       if (c) t += '<span class="tag c-' + c + '">' + CLS_LABEL[c] + '</span>';
       t += '<b>' + label + '</b>';
-      const ev = evalText(R.ply);
-      if (ev) t += ' \u00B7 eval ' + ev;
+      const cp = whiteCp(R, R.ply);
+      if (cp != null) t += ' \u00B7 eval ' + fmtEval(cp, true);
       const bm = R.best[i];
-      if (bm != null && (c === 'inacc' || c === 'mistake' || c === 'blunder') && bm !== h.m) {
-        C.unmake(h.m);
-        const bs = sanBase(bm);
-        C.make(h.m);
-        t += '<br>Best was <b>' + bs + '</b>.';
-        const pt = sq => { const col = G.flipped ? 7 - (sq & 7) : sq & 7, row = G.flipped ? 7 - (sq >> 3) : sq >> 3; return [col + .5, row + .5]; };
-        const a = pt(bm & 63), z = pt((bm >> 6) & 63);
-        const dx = z[0] - a[0], dy = z[1] - a[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
-        const hx = z[0] - ux * .1, hy = z[1] - uy * .1, bx = hx - ux * .38, by = hy - uy * .38;
-        arrow.innerHTML = '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + bx + '" y2="' + by + '"/>' +
-          '<polygon points="' + hx + ',' + hy + ' ' + (bx - uy * .24) + ',' + (by + ux * .24) + ' ' + (bx + uy * .24) + ',' + (by - ux * .24) + '"/>';
-      } else if (c === 'best') t += '<br>The engine agrees with this move.';
+      if (bm != null) {
+        if (bm === h.m) t += '<br>The green arrow shows this move: it was the best one.';
+        else {
+          C.unmake(h.m);
+          const bs = sanBase(bm);
+          C.make(h.m);
+          t += '<br>Best was <b>' + bs + '</b> (green arrow).';
+        }
+      }
       note.innerHTML = t;
     }
     $('rvFirst').disabled = $('rvPrev').disabled = R.ply === 0;
     $('rvNext').disabled = $('rvLast').disabled = R.ply === n;
+
+    const talk = reviewTalk(R);
+    R.talk = talk[0];
+    G.mood = talk[1];
   }
 
   /* ---------- input ---------- */
+  function ownMoves(from) { // legal moves for the player's piece as if it were their turn (used for premoves)
+    const t = C.st.turn;
+    C.st.turn = G.player;
+    try { return C.legal(false).filter(m => (m & 63) === from); } finally { C.st.turn = t; }
+  }
+  function cancelPremove() { if (G.pre || G.preSel >= 0) { G.pre = null; G.preSel = -1; G.targets = []; return true; } return false; }
+  function onPremoveSquare(s) {
+    if (G.pre && (G.pre.from === s || G.pre.to === s)) { cancelPremove(); render(); return; }
+    if (G.preSel >= 0) {
+      const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
+      if (mv.length) {
+        const m = mv.find(x => ((x >> 12) & 7) === 5) || mv[0]; // premoved pawns promote to a queen
+        G.pre = { from: G.preSel, to: s, promo: (m >> 12) & 7 };
+        G.preSel = -1; G.targets = []; render(); return;
+      }
+    }
+    if (C.b[s] * G.player > 0) { G.pre = null; G.preSel = s; G.targets = ownMoves(s); }
+    else { G.pre = null; G.preSel = -1; G.targets = []; }
+    render();
+  }
+  function tryPremove() {
+    const p = G.pre;
+    if (!p) return;
+    G.pre = null; G.preSel = -1;
+    const m = C.legal(false).find(x => (x & 63) === p.from && ((x >> 6) & 63) === p.to && ((x >> 12) & 7) === p.promo);
+    if (!m) { render(); return; }
+    const id = G.searchId;
+    setTimeout(() => { if (id === G.searchId && !G.over && !G.review && C.st.turn === G.player) playMove(m); }, 120);
+  }
   function onSquare(s) {
-    if (G.over || G.thinking || G.review || C.st.turn !== G.player || !$('promo').hidden) return;
+    if (G.over || G.review || !$('promo').hidden) return;
+    if (C.st.turn !== G.player) { onPremoveSquare(s); return; }
+    if (G.thinking) return;
     if (G.sel >= 0) {
       const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
       if (mv.length === 1) { playMove(mv[0]); return; }
@@ -1360,6 +1829,7 @@ function makeEngine(C) {
     board.appendChild(c);
     cells.push(c);
   }
+  board.addEventListener('contextmenu', e => { if (cancelPremove()) { e.preventDefault(); render(); } });
   board.addEventListener('click', e => {
     const c = e.target.closest('.sq');
     if (c) onSquare(+c.dataset.sq);
@@ -1407,11 +1877,30 @@ function makeEngine(C) {
       if (R.state === 'done') st.textContent = 'Game review';
       else {
         const pct = R.total ? Math.round(R.done / R.total * 100) : 0;
-        st.innerHTML = '<div style="width:100%">' + (R.state === 'running' ? 'Analyzing the game' : 'Double-checking the big swings') + ' \u00B7 ' + pct + '%<div class="prog"><i style="width:' + pct + '%"></i></div></div>';
+        st.innerHTML = '<div style="width:100%">' + (R.state === 'running' ? 'Analyzing the game' : 'Double-checking the big moments') + ' \u00B7 ' + pct + '%<div class="prog"><i style="width:' + pct + '%"></i></div></div>';
       }
     } else if (over) st.textContent = over[0];
     else if (G.thinking) st.innerHTML = 'Bot is thinking <span class="dots"><i></i><i></i><i></i></span>';
+    else if (G.hintBusy) st.innerHTML = 'Looking for a hint <span class="dots"><i></i><i></i><i></i></span>';
     else st.textContent = (C.inCheck() ? 'Check. ' : '') + 'Your move as ' + (G.player === 1 ? 'White.' : 'Black.');
+  }
+
+  function playAnimation() {
+    const a = G.anim;
+    G.anim = null;
+    if (!a || reduced()) return;
+    const ix = s => G.flipped ? 63 - s : s;
+    const from = cells[ix(a.from)].getBoundingClientRect(), to = cells[ix(a.to)].getBoundingClientRect();
+    const dx = from.left - to.left, dy = from.top - to.top;
+    if (!dx && !dy) return;
+    const pc = cells[ix(a.to)].firstChild;
+    pc.classList.add('moving');
+    pc.style.transition = 'none';
+    pc.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    pc.getBoundingClientRect();
+    pc.style.transition = 'transform .22s ease-out';
+    pc.style.transform = '';
+    setTimeout(() => pc.classList.remove('moving'), 280);
   }
 
   function render() {
@@ -1424,8 +1913,10 @@ function makeEngine(C) {
       const r = s >> 3, f = s & 7;
       let cls = 'sq' + (((r + f) & 1) ? ' dk' : '');
       if (G.last && (G.last[0] === s || G.last[1] === s)) cls += ' last';
-      if (s === G.sel) cls += ' sel';
+      if (s === G.sel || s === G.preSel) cls += ' sel';
+      if (G.pre && (s === G.pre.from || s === G.pre.to)) cls += ' pre';
       if (s === kingSq) cls += ' check';
+      if (G.hint && !R && s === G.hint.from) cls += ' hintsq';
       if (targetSet.has(s)) cls += ' hint' + (p !== 0 || (targetSet.get(s) >> 15) & 1 ? ' cap' : '');
       c.className = cls;
       c.dataset.sq = s;
@@ -1437,9 +1928,12 @@ function makeEngine(C) {
       if (i % 8 === 0) { const n = document.createElement('span'); n.className = 'co rk'; n.textContent = 8 - r; c.appendChild(n); }
       if (i >= 56) { const n = document.createElement('span'); n.className = 'co fl'; n.textContent = FILES[f]; c.appendChild(n); }
     }
+    playAnimation();
 
     fillBar($('barTop'), G.flipped ? 1 : -1, hist);
     fillBar($('barBot'), G.flipped ? -1 : 1, hist);
+    const op = openingAt(hist.length);
+    $('opening').innerHTML = op ? 'Opening: <b>' + op.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</b>' : '';
     renderStatus();
 
     const mv = $('moves');
@@ -1462,14 +1956,18 @@ function makeEngine(C) {
     }
 
     $('undo').disabled = !G.history.length || !!R;
+    $('hint').disabled = !canHint();
     $('resign').disabled = G.over || !G.history.length || !!R;
     $('resign').textContent = G.resignArm ? 'Sure?' : 'Resign';
-    $('reviewRow').hidden = !(G.over && G.history.length);
+    $('pgn').disabled = !G.history.length;
+    $('reviewBtn').hidden = !(G.over && G.history.length);
     $('reviewBtn').textContent = R ? 'Back to game' : 'Review game';
     document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === G.pref ? 'true' : 'false'));
     renderElo();
-    renderComm();
     renderReviewPanel();
+    renderArrows();
+    renderComm();
+    renderRobot();
     try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(snap); } catch (e) {}
   }
 
@@ -1494,14 +1992,17 @@ function makeEngine(C) {
   }
   $('elo').addEventListener('input', e => { G.elo = +e.target.value; save(); render(); });
   $('undo').addEventListener('click', undo);
+  $('hint').addEventListener('click', hint);
   $('resign').addEventListener('click', resign);
-  $('flip').addEventListener('click', () => { G.flipped = !G.flipped; render(); });
+  $('flip').addEventListener('click', () => { G.flipped = !G.flipped; G.anim = null; render(); });
   $('newgame').addEventListener('click', newGame);
+  $('pgn').addEventListener('click', downloadPgn);
   $('promo').addEventListener('click', () => hidePromo());
   document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => { G.pref = b.dataset.side; save(); render(); }));
   $('commToggle').addEventListener('click', () => {
     G.comm = !G.comm; save();
-    if (G.comm) say(pick(LINES.on)); else renderComm();
+    if (G.comm) say(pick(LINES.on), false, 'happy');
+    render();
   });
   $('reviewBtn').addEventListener('click', () => { if (G.review) exitReview(); else startReview(); });
   $('rvFirst').addEventListener('click', () => G.review && goTo(0));
@@ -1536,6 +2037,7 @@ function makeEngine(C) {
       C.setStart(); G.keys = [C.key()]; G.history = [];
       G.player = data.player || 1; G.flipped = !!data.flipped;
       for (const m of data.moves) playMove(m, true);
+      G.mood = autoMood();
       render();
       if (!G.over && C.st.turn !== G.player) botMove();
       return;
