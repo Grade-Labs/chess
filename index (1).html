@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elo chess</title>
+<meta name="claude:search" content="A chess game against a computer opponent. You pick the bot's rating from 100 to 2000 Elo with a slider, choose White, Black or random, and play on a clickable board with legal-move hints, move list, undo, promotion choice and draw detection. Includes an opening book, an optional live commentator, and a post-game review with accuracy scores, an evaluation graph and best-move hints. Dark blue board with an amber accent. Also known as play chess vs computer, chess bot by rating.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout idea: board on the left, a big Elo numeral as the control panel's hero on the right */
+  --ink: #0e131a;
+  --panel: #161d27;
+  --line: #263140;
+  --text: #e8edf3;
+  --muted: #8fa0b3;
+  --accent: #ffb02e;
+  --accent-ink: #2a1c00;
+  --sq-light: #c5d1de;
+  --sq-dark: #5f7893;
+  --bad: #ff6b6b;
+  --good: #5fd38d;
+  --f-display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Hanken Grotesk", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--ink); color: var(--text); font-family: var(--f-body); font-size: 16px; line-height: 1.45; }
+body { padding: 20px 16px 40px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { max-width: 1060px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 640px) minmax(300px, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); max-width: 640px; } }
+
+/* board */
+.board-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 12px; min-height: 30px; font-weight: 700; }
+.bar .who { white-space: nowrap; }
+.bar .tray { font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "DejaVu Sans", sans-serif; font-size: 18px; letter-spacing: -3px; line-height: 1; min-width: 0; overflow: hidden; }
+.bar .tray .t-w { color: #f4f1ea; }
+.bar .tray .t-b { color: #7f8ea0; }
+.bar .adv { margin-left: auto; font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
+.frame { position: relative; }
+.board { container-type: inline-size; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); aspect-ratio: 1; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.sq { position: relative; display: flex; align-items: center; justify-content: center; border: 0; padding: 0; border-radius: 0; background: var(--sq-light); }
+.sq.dk { background: var(--sq-dark); }
+.sq.last::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: .38; }
+.sq.sel::before { content: ""; position: absolute; inset: 0; background: var(--accent); opacity: .7; }
+.sq.check::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, var(--bad) 0%, rgba(255,107,107,.55) 45%, transparent 75%); }
+.sq.hint::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(14,19,26,.38); }
+.sq.hint.cap::after { width: 86%; height: 86%; background: none; border: 5px solid rgba(14,19,26,.38); }
+.pc { position: relative; z-index: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "DejaVu Sans", sans-serif; font-size: 9.6cqw; line-height: 1; pointer-events: none; }
+.pc.w { color: #ffffff; text-shadow: 0 0 1px #0e131a, 0 0 2px #0e131a, 0 1px 2px rgba(14,19,26,.8); }
+.pc.b { color: #10151c; text-shadow: 0 0 1px rgba(255,255,255,.55); }
+.co { position: absolute; z-index: 2; font-family: var(--f-mono); font-size: 2.1cqw; font-weight: 600; pointer-events: none; color: var(--sq-dark); }
+.sq.dk .co { color: var(--sq-light); }
+.co.rk { top: .5cqw; left: .7cqw; }
+.co.fl { bottom: .4cqw; right: .7cqw; }
+
+.promo { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(14,19,26,.72); border-radius: 6px; }
+.promo[hidden] { display: none; }
+.promo .choices { display: flex; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.promo button { width: 64px; height: 64px; border-radius: 8px; border: 1px solid var(--line); background: var(--sq-light); font-size: 44px; line-height: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "DejaVu Sans", sans-serif; }
+.promo button:hover { background: var(--accent); }
+.promo .pw { color: #fff; text-shadow: 0 0 2px #0e131a; }
+.promo .pb { color: #10151c; }
+
+/* panel */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px; letter-spacing: .01em; }
+.sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.dial { display: flex; flex-direction: column; gap: 6px; }
+.elo-num { font-family: var(--f-display); font-weight: 800; font-size: clamp(64px, 12vw, 92px); line-height: .95; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tier { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text); }
+.range { --pct: 47%; -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 6px 0 0; }
+.range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--pct), var(--line) var(--pct)); }
+.range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+.range::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
+.range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
+.chip:hover { color: var(--text); border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.note { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+.status { min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; background: var(--ink); border: 1px solid var(--line); font-weight: 700; }
+.status.over { border-color: var(--accent); }
+.status.win { border-color: var(--good); }
+.status.loss { border-color: var(--bad); }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
+
+.moves { height: 168px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-family: var(--f-mono); font-size: 13.5px; display: grid; grid-template-columns: 34px 1fr 1fr; align-content: start; row-gap: 2px; background: var(--ink); }
+.moves .n { color: var(--muted); }
+.moves .m.cur { color: var(--accent); font-weight: 600; }
+.moves .empty { grid-column: 1 / -1; color: var(--muted); font-family: var(--f-body); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { flex: 1 1 0; min-width: 84px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-weight: 700; font-size: 14px; }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: 2 1 0; min-width: 190px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 9px 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--line); color: var(--text); }
+
+/* best-move arrow (review) */
+.arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.arrow line { stroke: var(--good); stroke-width: .17; stroke-linecap: round; opacity: .9; }
+.arrow polygon { fill: var(--good); opacity: .9; }
+
+/* commentator */
+.comm { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; min-height: 124px; }
+.comm.off { min-height: 0; }
+.comm.off .comm-log { display: none; }
+.comm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.comm-name { font-family: var(--f-display); font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.switch { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 4px 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+.switch i { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.switch[aria-checked="true"] { color: var(--text); }
+.switch[aria-checked="true"] i { background: var(--accent); }
+.switch[aria-checked="true"] i::after { transform: translateX(14px); background: var(--accent-ink); }
+.comm-log p { margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.comm-log p:nth-child(1) { font-weight: 700; font-size: 16px; }
+.comm-log p:nth-child(2) { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.comm-log p:nth-child(3) { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.comm-log p.shout:nth-child(1) { font-family: var(--f-display); font-weight: 800; font-size: clamp(18px, 3.6vw, 26px); line-height: 1.15; color: var(--accent); animation: shake .6s ease-in-out; }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-5px) rotate(-.4deg); } 35% { transform: translateX(5px) rotate(.4deg); } 55% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .comm-log p.shout:nth-child(1) { animation: none; } }
+
+/* review */
+.panel.reviewing .dial, .panel.reviewing .only-play { display: none; }
+.review { display: flex; flex-direction: column; gap: 12px; }
+.review[hidden], #reviewRow[hidden] { display: none; }
+.acc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acc > div { background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 0; }
+.acc .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.acc .big { font-family: var(--f-display); font-weight: 800; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.acc .cnt { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.graph { width: 100%; height: 72px; display: block; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.rv-note { min-height: 48px; padding: 9px 12px; border-radius: 8px; background: var(--ink); border: 1px solid var(--line); font-size: 14px; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; color: #0e131a; background: var(--muted); }
+.c-best { background: var(--good); } .c-good { background: #9fb4c9; } .c-book { background: #8fa0b3; }
+.c-inacc { background: #f2e27a; } .c-mistake { background: #ff8c42; } .c-blunder { background: var(--bad); }
+.prog { height: 4px; border-radius: 2px; background: var(--line); margin-top: 8px; overflow: hidden; width: 100%; }
+.prog i { display: block; height: 100%; background: var(--accent); }
+.nav .btn { font-size: 20px; line-height: 1; padding: 8px 12px; }
+.moves button.m { background: none; border: 0; padding: 1px 4px; margin: 0 -4px; text-align: left; font: inherit; color: inherit; border-radius: 4px; }
+.moves button.m:hover { background: var(--line); }
+.moves .mk { font-weight: 700; margin-left: 2px; }
+.moves .mk.c-inacc { color: #f2e27a; background: none; } .moves .mk.c-mistake { color: #ff8c42; background: none; } .moves .mk.c-blunder { color: var(--bad); background: none; }
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="board-col" aria-label="Game">
+    <div class="bar" id="barTop"><span class="who"></span><span class="tray"></span><span class="adv"></span></div>
+    <div class="frame">
+      <div class="board" id="board" role="group" aria-label="Chess board"></div>
+      <svg class="arrow" id="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
+      <div class="promo" id="promo" hidden><div class="choices" id="promoChoices"></div></div>
+    </div>
+    <div class="bar" id="barBot"><span class="who"></span><span class="tray"></span><span class="adv"></span></div>
+    <div class="comm" id="comm">
+      <div class="comm-head">
+        <span class="comm-name">The Commentator</span>
+        <button class="switch" id="commToggle" role="switch" aria-checked="true"><span>Commentary</span><i></i></button>
+      </div>
+      <div class="comm-log" id="commLog" role="log" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <aside class="panel" id="panel">
+    <div>
+      <h1>Elo chess</h1>
+      <p class="sub">Pick a rating, then beat the bot.</p>
+    </div>
+
+    <div class="dial">
+      <div class="elo-num" id="eloNum">800</div>
+      <div class="tier" id="tier">Casual</div>
+      <input class="range" id="elo" type="range" min="100" max="2000" step="50" value="800" aria-label="Bot rating">
+      <div class="presets" id="presets"></div>
+      <p class="note">Changes apply to the bot's next move. The rating is approximate: the bot searches fewer moves ahead and makes more mistakes as the number drops, so it will not match a chess.com rating exactly.</p>
+    </div>
+
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+
+    <section class="review" id="review" hidden aria-label="Game review">
+      <div class="acc" id="acc"></div>
+      <svg class="graph" id="graph" viewBox="0 0 300 72" preserveAspectRatio="none" role="img" aria-label="Evaluation graph. Click to jump to a move."></svg>
+      <div class="rv-note" id="rvNote"></div>
+      <div class="row nav">
+        <button class="btn" id="rvFirst" aria-label="First position">&laquo;</button>
+        <button class="btn" id="rvPrev" aria-label="Previous move">&lsaquo;</button>
+        <button class="btn" id="rvNext" aria-label="Next move">&rsaquo;</button>
+        <button class="btn" id="rvLast" aria-label="Last position">&raquo;</button>
+      </div>
+    </section>
+
+    <div class="moves" id="moves" aria-label="Moves"></div>
+
+    <div class="row">
+      <button class="btn only-play" id="undo">Undo</button>
+      <button class="btn" id="flip">Flip board</button>
+      <button class="btn only-play" id="resign">Resign</button>
+    </div>
+    <div class="row" id="reviewRow" hidden>
+      <button class="btn primary" id="reviewBtn">Review game</button>
+    </div>
+    <div class="row">
+      <div class="seg" id="seg">
+        <button data-side="w" aria-pressed="true">White</button>
+        <button data-side="r" aria-pressed="false">Random</button>
+        <button data-side="b" aria-pressed="false">Black</button>
+      </div>
+      <button class="btn primary" id="newgame">New game</button>
+    </div>
+  </aside>
+</main>
+
+<script>
+/*CORE-START*/
+function makeCore() {
+  const P = 1, N = 2, B = 3, R = 4, Q = 5, K = 6;
+  const b = new Int8Array(64);
+  const st = { turn: 1, castle: 15, ep: -1, half: 0, full: 1 };
+  const ks = [60, 4];
+  const stack = [];
+  const CR = new Int8Array(64).fill(15);
+  CR[60] = 12; CR[63] = 14; CR[56] = 13; CR[4] = 3; CR[7] = 11; CR[0] = 7;
+
+  const KN = [], KG = [], RAY = [];
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+  const JUMPS = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  for (let s = 0; s < 64; s++) {
+    const r = s >> 3, f = s & 7;
+    KN[s] = []; KG[s] = []; RAY[s] = [];
+    for (const [dr, df] of JUMPS) {
+      const rr = r + dr, ff = f + df;
+      if (rr >= 0 && rr < 8 && ff >= 0 && ff < 8) KN[s].push(rr * 8 + ff);
+    }
+    for (const [dr, df] of DIRS) {
+      let rr = r + dr, ff = f + df;
+      if (rr >= 0 && rr < 8 && ff >= 0 && ff < 8) KG[s].push(rr * 8 + ff);
+      const ray = [];
+      while (rr >= 0 && rr < 8 && ff >= 0 && ff < 8) { ray.push(rr * 8 + ff); rr += dr; ff += df; }
+      RAY[s].push(ray);
+    }
+  }
+
+  function setStart() {
+    const back = [R, N, B, Q, K, B, N, R];
+    b.fill(0);
+    for (let f = 0; f < 8; f++) { b[f] = -back[f]; b[8 + f] = -P; b[48 + f] = P; b[56 + f] = back[f]; }
+    st.turn = 1; st.castle = 15; st.ep = -1; st.half = 0; st.full = 1;
+    ks[0] = 60; ks[1] = 4;
+    stack.length = 0;
+  }
+
+  function setFEN(fen) {
+    const parts = fen.split(' ');
+    b.fill(0);
+    let s = 0;
+    for (const ch of parts[0]) {
+      if (ch === '/') continue;
+      if (ch >= '1' && ch <= '8') { s += +ch; continue; }
+      const i = 'pnbrqk'.indexOf(ch.toLowerCase()) + 1;
+      const color = ch === ch.toLowerCase() ? -1 : 1;
+      b[s] = i * color;
+      if (i === K) ks[color === 1 ? 0 : 1] = s;
+      s++;
+    }
+    st.turn = parts[1] === 'b' ? -1 : 1;
+    const c = parts[2] || '-';
+    st.castle = (c.includes('K') ? 1 : 0) | (c.includes('Q') ? 2 : 0) | (c.includes('k') ? 4 : 0) | (c.includes('q') ? 8 : 0);
+    st.ep = parts[3] && parts[3] !== '-' ? (8 - +parts[3][1]) * 8 + (parts[3].charCodeAt(0) - 97) : -1;
+    st.half = +(parts[4] || 0); st.full = +(parts[5] || 1);
+    stack.length = 0;
+  }
+
+  function attacked(sq, by) {
+    const r = sq >> 3, f = sq & 7;
+    const pr = by === 1 ? r + 1 : r - 1;
+    if (pr >= 0 && pr < 8) {
+      if (f > 0 && b[pr * 8 + f - 1] === by * P) return true;
+      if (f < 7 && b[pr * 8 + f + 1] === by * P) return true;
+    }
+    const kn = KN[sq];
+    for (let i = 0; i < kn.length; i++) if (b[kn[i]] === by * N) return true;
+    const kg = KG[sq];
+    for (let i = 0; i < kg.length; i++) if (b[kg[i]] === by * K) return true;
+    const rays = RAY[sq];
+    for (let d = 0; d < 8; d++) {
+      const ray = rays[d];
+      for (let i = 0; i < ray.length; i++) {
+        const p = b[ray[i]];
+        if (p !== 0) {
+          if (p * by > 0) {
+            const t = p * by;
+            if (t === Q || (d < 4 ? t === R : t === B)) return true;
+          }
+          break;
+        }
+      }
+    }
+    return false;
+  }
+
+  // move = from | to << 6 | promo << 12 | flags << 15   (flags: 1 en passant, 2 castle, 4 double push)
+  function gen(caps) {
+    const mv = [];
+    const t = st.turn;
+    for (let s = 0; s < 64; s++) {
+      const p = b[s];
+      if (p * t <= 0) continue;
+      const ty = p * t;
+      if (ty === P) {
+        const r = s >> 3, f = s & 7;
+        const dir = t === 1 ? -1 : 1;
+        const nr = r + dir;
+        const promoRank = nr === 0 || nr === 7;
+        const to = nr * 8 + f;
+        if (b[to] === 0) {
+          if (promoRank) {
+            mv.push(s | (to << 6) | (Q << 12));
+            if (!caps) { mv.push(s | (to << 6) | (R << 12)); mv.push(s | (to << 6) | (B << 12)); mv.push(s | (to << 6) | (N << 12)); }
+          } else if (!caps) {
+            mv.push(s | (to << 6));
+            if (r === (t === 1 ? 6 : 1) && b[to + dir * 8] === 0) mv.push(s | ((to + dir * 8) << 6) | (4 << 15));
+          }
+        }
+        for (let k = -1; k <= 1; k += 2) {
+          const ff = f + k;
+          if (ff < 0 || ff > 7) continue;
+          const ts = nr * 8 + ff;
+          const tp = b[ts];
+          if (tp * t < 0) {
+            if (promoRank) {
+              mv.push(s | (ts << 6) | (Q << 12));
+              if (!caps) { mv.push(s | (ts << 6) | (R << 12)); mv.push(s | (ts << 6) | (B << 12)); mv.push(s | (ts << 6) | (N << 12)); }
+            } else mv.push(s | (ts << 6));
+          } else if (tp === 0 && ts === st.ep) {
+            mv.push(s | (ts << 6) | (1 << 15));
+          }
+        }
+      } else if (ty === N || ty === K) {
+        const list = ty === N ? KN[s] : KG[s];
+        for (let i = 0; i < list.length; i++) {
+          const ts = list[i], tp = b[ts];
+          if (tp * t > 0) continue;
+          if (caps && tp === 0) continue;
+          mv.push(s | (ts << 6));
+        }
+        if (ty === K && !caps) {
+          if (t === 1 && s === 60) {
+            if ((st.castle & 1) && b[61] === 0 && b[62] === 0 && b[63] === R && !attacked(60, -1) && !attacked(61, -1) && !attacked(62, -1)) mv.push(60 | (62 << 6) | (2 << 15));
+            if ((st.castle & 2) && b[59] === 0 && b[58] === 0 && b[57] === 0 && b[56] === R && !attacked(60, -1) && !attacked(59, -1) && !attacked(58, -1)) mv.push(60 | (58 << 6) | (2 << 15));
+          } else if (t === -1 && s === 4) {
+            if ((st.castle & 4) && b[5] === 0 && b[6] === 0 && b[7] === -R && !attacked(4, 1) && !attacked(5, 1) && !attacked(6, 1)) mv.push(4 | (6 << 6) | (2 << 15));
+            if ((st.castle & 8) && b[3] === 0 && b[2] === 0 && b[1] === 0 && b[0] === -R && !attacked(4, 1) && !attacked(3, 1) && !attacked(2, 1)) mv.push(4 | (2 << 6) | (2 << 15));
+          }
+        }
+      } else {
+        const d0 = ty === B ? 4 : 0, d1 = ty === R ? 4 : 8;
+        for (let d = d0; d < d1; d++) {
+          const ray = RAY[s][d];
+          for (let i = 0; i < ray.length; i++) {
+            const ts = ray[i], tp = b[ts];
+            if (tp === 0) { if (!caps) mv.push(s | (ts << 6)); continue; }
+            if (tp * t < 0) mv.push(s | (ts << 6));
+            break;
+          }
+        }
+      }
+    }
+    return mv;
+  }
+
+  function make(m) {
+    const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7, flag = m >> 15, t = st.turn;
+    const p = b[from];
+    let cap = b[to];
+    if (flag & 1) { const cs = to + (t === 1 ? 8 : -8); cap = b[cs]; b[cs] = 0; }
+    stack.push(cap, st.castle, st.ep, st.half);
+    b[from] = 0;
+    b[to] = promo ? t * promo : p;
+    if (flag & 2) {
+      if (to === 62) { b[61] = b[63]; b[63] = 0; }
+      else if (to === 58) { b[59] = b[56]; b[56] = 0; }
+      else if (to === 6) { b[5] = b[7]; b[7] = 0; }
+      else if (to === 2) { b[3] = b[0]; b[0] = 0; }
+    }
+    const ty = p * t;
+    if (ty === K) ks[t === 1 ? 0 : 1] = to;
+    st.castle &= CR[from] & CR[to];
+    st.ep = (flag & 4) ? (from + to) >> 1 : -1;
+    st.half = (ty === P || cap) ? 0 : st.half + 1;
+    if (t === -1) st.full++;
+    st.turn = -t;
+    return cap;
+  }
+
+  function unmake(m) {
+    const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7, flag = m >> 15;
+    st.half = stack.pop(); st.ep = stack.pop(); st.castle = stack.pop();
+    const cap = stack.pop();
+    const t = -st.turn;
+    st.turn = t;
+    if (t === -1) st.full--;
+    const p = promo ? t * P : b[to];
+    b[from] = p;
+    if (flag & 1) { b[to] = 0; b[to + (t === 1 ? 8 : -8)] = cap; } else b[to] = cap;
+    if (flag & 2) {
+      if (to === 62) { b[63] = b[61]; b[61] = 0; }
+      else if (to === 58) { b[56] = b[59]; b[59] = 0; }
+      else if (to === 6) { b[7] = b[5]; b[5] = 0; }
+      else if (to === 2) { b[0] = b[3]; b[3] = 0; }
+    }
+    if (p * t === K) ks[t === 1 ? 0 : 1] = from;
+  }
+
+  function legal(caps) {
+    const ps = gen(caps), out = [], t = st.turn, ki = t === 1 ? 0 : 1;
+    for (let i = 0; i < ps.length; i++) {
+      make(ps[i]);
+      if (!attacked(ks[ki], -t)) out.push(ps[i]);
+      unmake(ps[i]);
+    }
+    return out;
+  }
+
+  function inCheck() { return attacked(ks[st.turn === 1 ? 0 : 1], -st.turn); }
+  function key() { return b.join(',') + '|' + st.turn + st.castle + st.ep; }
+
+  return { b, st, ks, setStart, setFEN, gen, make, unmake, legal, attacked, inCheck, key };
+}
+/*CORE-END*/
+
+/*ENGINE-START*/
+function makeEngine(C) {
+  const b = C.b, st = C.st, ks = C.ks, gen = C.gen, make = C.make, unmake = C.unmake, attacked = C.attacked;
+  const INF = 1e9, MATE = 30000;
+  const VAL = [0, 100, 320, 330, 500, 900, 0];
+  const PST = [null,
+    [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+    [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+    [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+    [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+    [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+    null
+  ];
+  const KMG = [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20];
+  const KEG = [-50,-40,-30,-20,-20,-30,-40,-50, -30,-20,-10,0,0,-10,-20,-30, -30,-10,20,30,30,20,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30, -30,-30,0,0,0,0,-30,-30, -50,-30,-30,-30,-30,-30,-30,-50];
+  const PASS = [0, 0, 8, 15, 30, 55, 90, 0];
+
+  /* ---------- evaluation (from the side to move's point of view) ---------- */
+  const fW = new Int8Array(8), fB = new Int8Array(8), bMin = new Int8Array(8), wMax = new Int8Array(8);
+  const sqList = new Int8Array(40);
+  function evaluate() {
+    fW.fill(0); fB.fill(0); bMin.fill(9); wMax.fill(-1);
+    let score = 0, nonPawn = 0, wb = 0, bb = 0, n = 0;
+    for (let s = 0; s < 64; s++) {
+      const p = b[s];
+      if (p === 0) continue;
+      const ty = p > 0 ? p : -p;
+      if (ty === 6) continue;
+      if (ty === 1) {
+        const f = s & 7, r = s >> 3;
+        if (p > 0) { fW[f]++; if (r > wMax[f]) wMax[f] = r; } else { fB[f]++; if (r < bMin[f]) bMin[f] = r; }
+        sqList[n++] = s;
+      } else {
+        nonPawn += VAL[ty];
+        if (ty === 4) sqList[n++] = s;
+      }
+      if (p > 0) { score += VAL[ty] + PST[ty][s]; if (ty === 3) wb++; }
+      else { score -= VAL[ty] + PST[ty][s ^ 56]; if (ty === 3) bb++; }
+    }
+    for (let i = 0; i < n; i++) {
+      const s = sqList[i], p = b[s], f = s & 7, r = s >> 3;
+      if (p === 1) {
+        if (fW[f] > 1) score -= 8;
+        if ((f === 0 || fW[f - 1] === 0) && (f === 7 || fW[f + 1] === 0)) score -= 10;
+        if (bMin[f] >= r && (f === 0 || bMin[f - 1] >= r) && (f === 7 || bMin[f + 1] >= r)) score += PASS[7 - r];
+      } else if (p === -1) {
+        if (fB[f] > 1) score += 8;
+        if ((f === 0 || fB[f - 1] === 0) && (f === 7 || fB[f + 1] === 0)) score += 10;
+        if (wMax[f] <= r && (f === 0 || wMax[f - 1] <= r) && (f === 7 || wMax[f + 1] <= r)) score -= PASS[r];
+      } else if (p === 4) {
+        if (fW[f] === 0) score += fB[f] === 0 ? 20 : 10;
+      } else {
+        if (fB[f] === 0) score -= fW[f] === 0 ? 20 : 10;
+      }
+    }
+    const mid = nonPawn > 2600;
+    const kt = mid ? KMG : KEG;
+    score += kt[ks[0]] - kt[ks[1] ^ 56];
+    if (wb >= 2) score += 30;
+    if (bb >= 2) score -= 30;
+    if (mid) {
+      const wr = ks[0] >> 3, wf = ks[0] & 7, br = ks[1] >> 3, bf = ks[1] & 7;
+      if (wr >= 6) for (let f = wf - 1; f <= wf + 1; f++) { if (f < 0 || f > 7) continue; if (b[(wr - 1) * 8 + f] === 1 || b[(wr - 2) * 8 + f] === 1) score += 10; }
+      if (br <= 1) for (let f = bf - 1; f <= bf + 1; f++) { if (f < 0 || f > 7) continue; if (b[(br + 1) * 8 + f] === -1 || b[(br + 2) * 8 + f] === -1) score -= 10; }
+    }
+    if (st.full <= 14) { // development: do not leave minor pieces at home
+      if (b[57] === 2) score -= 10; if (b[62] === 2) score -= 10; if (b[58] === 3) score -= 10; if (b[61] === 3) score -= 10;
+      if (b[1] === -2) score += 10; if (b[6] === -2) score += 10; if (b[2] === -3) score += 10; if (b[5] === -3) score += 10;
+    }
+    return st.turn === 1 ? score + 10 : -score + 10;
+  }
+
+  /* ---------- transposition table ---------- */
+  const TT_SIZE = 1 << 18, TT_MASK = TT_SIZE - 1;
+  const ttKey = new Int32Array(TT_SIZE), ttMove = new Int32Array(TT_SIZE), ttScore = new Int32Array(TT_SIZE);
+  const ttDepth = new Int8Array(TT_SIZE), ttFlag = new Int8Array(TT_SIZE); // flag: 0 empty, 1 exact, 2 lower, 3 upper
+  let seed = 0x9e3779b9;
+  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
+  const Z1 = new Int32Array(13 * 64), Z2 = new Int32Array(13 * 64), ZC1 = new Int32Array(16), ZC2 = new Int32Array(16), ZE1 = new Int32Array(8), ZE2 = new Int32Array(8);
+  for (let i = 0; i < Z1.length; i++) { Z1[i] = rnd(); Z2[i] = rnd(); }
+  for (let i = 0; i < 16; i++) { ZC1[i] = rnd(); ZC2[i] = rnd(); }
+  for (let i = 0; i < 8; i++) { ZE1[i] = rnd(); ZE2[i] = rnd(); }
+  const ZT1 = rnd(), ZT2 = rnd();
+  let H1 = 0, H2 = 0;
+  function hashPos() {
+    let h1 = 0, h2 = 0;
+    for (let s = 0; s < 64; s++) { const p = b[s]; if (p) { const i = (p + 6) * 64 + s; h1 ^= Z1[i]; h2 ^= Z2[i]; } }
+    if (st.turn === 1) { h1 ^= ZT1; h2 ^= ZT2; }
+    h1 ^= ZC1[st.castle]; h2 ^= ZC2[st.castle];
+    if (st.ep >= 0) { h1 ^= ZE1[st.ep & 7]; h2 ^= ZE2[st.ep & 7]; }
+    H1 = h1; H2 = h2;
+  }
+
+  /* ---------- search ---------- */
+  const killers = new Int32Array(128), hist = new Int32Array(8192);
+  let nodes = 0, deadline = 0, stopped = false, noStop = false, useQ = true, lastUseQ = true;
+
+  function victimVal(m) { const v = b[(m >> 6) & 63]; return v !== 0 ? VAL[v > 0 ? v : -v] : ((m >> 15) & 1 ? 100 : 0); }
+  function capScore(m) {
+    const a = b[m & 63]; let s = 10 * victimVal(m) - VAL[a > 0 ? a : -a] / 10;
+    const pr = (m >> 12) & 7; if (pr) s += VAL[pr];
+    return s;
+  }
+
+  function qsearch(alpha, beta, ply) {
+    if ((++nodes & 1023) === 0 && !noStop && Date.now() > deadline) stopped = true;
+    if (stopped) return 0;
+    const stand = evaluate();
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (ply >= 60) return stand;
+    const ms = gen(true), t = st.turn, ki = t === 1 ? 0 : 1;
+    const sc = new Array(ms.length);
+    for (let i = 0; i < ms.length; i++) sc[i] = capScore(ms[i]);
+    for (let i = 0; i < ms.length; i++) {
+      let bi = i;
+      for (let j = i + 1; j < ms.length; j++) if (sc[j] > sc[bi]) bi = j;
+      if (bi !== i) { const tm = ms[i]; ms[i] = ms[bi]; ms[bi] = tm; const ts = sc[i]; sc[i] = sc[bi]; sc[bi] = ts; }
+      const m = ms[i];
+      make(m);
+      if (attacked(ks[ki], -t)) { unmake(m); continue; }
+      const v = -qsearch(-beta, -alpha, ply + 1);
+      unmake(m);
+      if (stopped) return 0;
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+
+  function negamax(depth, alpha, beta, ply, canNull) {
+    if ((++nodes & 1023) === 0 && !noStop && Date.now() > deadline) stopped = true;
+    if (stopped) return 0;
+    if (st.half >= 100) return 0;
+    const t = st.turn, ki = t === 1 ? 0 : 1;
+    const chk = attacked(ks[ki], -t);
+    if (chk) depth++;
+    if (depth <= 0 || ply >= 60) return useQ ? qsearch(alpha, beta, ply) : evaluate();
+
+    const pv = beta - alpha > 1;
+    hashPos();
+    const h2 = H2, idx = H1 & TT_MASK;
+    let ttm = 0;
+    if (ttFlag[idx] !== 0 && ttKey[idx] === h2) {
+      ttm = ttMove[idx];
+      if (ttDepth[idx] >= depth) {
+        let v = ttScore[idx];
+        if (v > MATE - 200) v -= ply; else if (v < -MATE + 200) v += ply;
+        const f = ttFlag[idx];
+        if (f === 1) return v;
+        if (f === 2 && v >= beta) return v;
+        if (f === 3 && v <= alpha) return v;
+      }
+    }
+
+    if (canNull && !chk && !pv && depth >= 3 && beta < MATE - 200) {
+      let has = false;
+      for (let s = 0; s < 64; s++) { const p = b[s] * t; if (p > 1 && p < 6) { has = true; break; } }
+      if (has) {
+        const ep = st.ep;
+        st.ep = -1; st.turn = -t;
+        const v = -negamax(depth - 1 - (depth >= 6 ? 3 : 2), -beta, -beta + 1, ply + 1, false);
+        st.turn = t; st.ep = ep;
+        if (stopped) return 0;
+        if (v >= beta) return v >= MATE - 200 ? beta : v;
+      }
+    }
+
+    const ms = gen(false), n = ms.length, sc = new Int32Array(n), k0 = killers[ply * 2], k1 = killers[ply * 2 + 1], hb = t === 1 ? 0 : 4096;
+    for (let i = 0; i < n; i++) {
+      const m = ms[i];
+      if (m === ttm) sc[i] = 1e7;
+      else if (b[(m >> 6) & 63] !== 0 || ((m >> 15) & 1) || ((m >> 12) & 7)) sc[i] = 1e6 + capScore(m);
+      else if (m === k0) sc[i] = 9e5;
+      else if (m === k1) sc[i] = 8.9e5;
+      else sc[i] = hist[hb + (m & 4095)];
+    }
+    let best = -INF, bestMove = 0, legalCount = 0;
+    const origAlpha = alpha;
+    for (let i = 0; i < n; i++) {
+      let bi = i;
+      for (let j = i + 1; j < n; j++) if (sc[j] > sc[bi]) bi = j;
+      if (bi !== i) { const tm = ms[i]; ms[i] = ms[bi]; ms[bi] = tm; const ts = sc[i]; sc[i] = sc[bi]; sc[bi] = ts; }
+      const m = ms[i];
+      const quiet = b[(m >> 6) & 63] === 0 && !((m >> 15) & 1) && !((m >> 12) & 7);
+      make(m);
+      if (attacked(ks[ki], -t)) { unmake(m); continue; }
+      legalCount++;
+      let v;
+      if (legalCount === 1) v = -negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      else {
+        let red = 0;
+        if (depth >= 3 && legalCount >= 4 && quiet && !chk) red = (legalCount >= 8 && depth >= 5) ? 2 : 1;
+        v = -negamax(depth - 1 - red, -alpha - 1, -alpha, ply + 1, true);
+        if (v > alpha && red) v = -negamax(depth - 1, -alpha - 1, -alpha, ply + 1, true);
+        if (v > alpha && v < beta) v = -negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      }
+      unmake(m);
+      if (stopped) return 0;
+      if (v > best) { best = v; bestMove = m; }
+      if (v > alpha) {
+        alpha = v;
+        if (alpha >= beta) {
+          if (quiet) {
+            if (killers[ply * 2] !== m) { killers[ply * 2 + 1] = killers[ply * 2]; killers[ply * 2] = m; }
+            const hi = hb + (m & 4095); hist[hi] = Math.min(hist[hi] + depth * depth, 800000);
+          }
+          break;
+        }
+      }
+    }
+    if (!legalCount) return chk ? -MATE + ply : 0;
+    let sv = best;
+    if (sv > MATE - 200) sv += ply; else if (sv < -MATE + 200) sv -= ply;
+    ttKey[idx] = h2; ttMove[idx] = bestMove; ttScore[idx] = sv; ttDepth[idx] = depth;
+    ttFlag[idx] = best >= beta ? 2 : best > origAlpha ? 1 : 3;
+    return best;
+  }
+
+  function setQ(q) { useQ = q; if (q !== lastUseQ) { ttFlag.fill(0); lastUseQ = q; } }
+
+  // Iterative deepening over the root moves. Returns [move, score, exact] triples of the last finished depth.
+  // Moves that score more than `margin` below the best are searched with a cut-off window, so their score is only an
+  // upper bound (exact = false). Callers must ignore the score of such moves.
+  function searchRoot(root, maxDepth, budget, margin) {
+    nodes = 0; stopped = false; deadline = Date.now() + budget;
+    killers.fill(0); hist.fill(0);
+    let list = root.slice().sort((x, y) => capScore(y) - capScore(x));
+    let scores = null, reached = 0;
+    for (let d = 1; d <= maxDepth; d++) {
+      noStop = d === 1;
+      if (scores) list = scores.slice().sort((x, y) => y[1] - x[1]).map(x => x[0]);
+      const res = [];
+      let best = -INF;
+      for (const m of list) {
+        make(m);
+        const lo = res.length === 0 ? -INF : best - margin;
+        const v = -negamax(d - 1, -INF, -lo, 1, true);
+        unmake(m);
+        if (stopped) break;
+        res.push([m, v, res.length === 0 || v > lo]);
+        if (v > best) best = v;
+      }
+      if (stopped) break;
+      scores = res; reached = d;
+      if (best > MATE - 200 || best < -MATE + 200) break;
+    }
+    noStop = false;
+    return { scores, depth: reached };
+  }
+
+  /* ---------- opening book ---------- */
+  const BOOK = ["e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3 c6b8",
+"e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 e8g8 c2c3 d7d5 e4d5 f6d5",
+"e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 d2d4 e4d6 b5c6 d7c6 d4e5 d6f5 d1d8 e8d8",
+"e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 d2d3 f8c5 c2c3 e8g8 e1g1 d7d6",
+"e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f6e4 d2d4 b7b5 a4b3 d7d5 d4e5 c8e6",
+"e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 e1g1 e8g8 f1e1 a7a6",
+"e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 b2b4 c5b4 c2c3 b4a5 d2d4 e5d4 e1g1 d7d6",
+"e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8e7 e1g1 d7d6 c2c3 e8g8 f1e1 a7a6",
+"e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 c6a5 c4b5 c7c6 d5c6 b7c6 b5e2 h7h6",
+"e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 e4e5 d8e7 d1e2 f6d5 c2c4 c8a6",
+"e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5 c1e3 d8f6 c2c3 g8e7 f1c4 c6e5",
+"e2e4 e7e5 g1f3 b8c6 b1c3 g8f6 f1b5 f8b4 e1g1 e8g8 d2d3 d7d6 c1g5 b4c3 b2c3 d8e7",
+"e2e4 e7e5 g1f3 b8c6 b1c3 g8f6 d2d4 e5d4 f3d4 f8b4 d4c6 b7c6 f1d3 d7d5 e4d5 c6d5",
+"e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5 f1d3 b8c6 e1g1 f8e7 c2c4 c6b4",
+"e2e4 e7e5 g1f3 d7d6 d2d4 g8f6 b1c3 b8d7 f1c4 f8e7 e1g1 e8g8 a2a4 c7c6",
+"e2e4 e7e5 g1f3 d7d6 d2d4 e5d4 f3d4 g8f6 b1c3 f8e7 f1e2 e8g8 e1g1 f8e8",
+"e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1e3 e7e5 d4b3 c8e6 f2f3 f8e7",
+"e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6 c1e3 f8g7 f2f3 e8g8 d1d2 b8c6",
+"e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 d7d6 c1g5 e7e6 d1d2 a7a6 e1c1 c8d7",
+"e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g7g6 b1c3 f8g7 c1e3 g8f6 f1c4 e8g8 c4b3 d7d6",
+"e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 b8c6 b1c3 d8c7 c1e3 a7a6 d1d2 g8f6 e1c1 f8e7",
+"e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 a7a6 f1d3 g8f6 e1g1 d8c7 d1e2 d7d6 c2c4 g7g6",
+"e2e4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 d2d3 d7d6 c1e3 e7e6 d1d2 g8e7",
+"e2e4 c7c5 c2c3 d7d5 e4d5 d8d5 d2d4 g8f6 g1f3 e7e6 f1e2 b8c6 e1g1 c5d4 c3d4 f8e7",
+"e2e4 c7c5 c2c3 g8f6 e4e5 f6d5 d2d4 c5d4 g1f3 b8c6 c3d4 d7d6 f1c4 d5b6 c4b5 d6e5",
+"e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7 f2f4 e8g8 g1f3 c7c5",
+"e2e4 e7e6 d2d4 d7d5 b1d2 g8f6 e4e5 f6d7 f1d3 c7c5 c2c3 b8c6 g1e2 c5d4 c3d4 f7f6",
+"e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6 g1f3 d8b6 f1d3 c5d4 c3d4 c8d7 e1g1 c6d4",
+"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6 h2h4 h7h6 g1f3 b8d7 h4h5 g6h7",
+"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 b8d7 e4g5 g8f6 f1d3 e7e6 g1f3 f8d6 d1e2 h7h6",
+"e2e4 c7c6 d2d4 d7d5 e4e5 c8f5 g1f3 e7e6 f1e2 c6c5 c1e3 b8d7 e1g1 g8e7 c2c3 e7c6",
+"e2e4 c7c6 b1c3 d7d5 g1f3 d5e4 c3e4 c8f5 e4g3 f5g6 h2h4 h7h6 f3e5 g6h7 f1c4 e7e6",
+"e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 c7c6 g1f3 g8f6 f1c4 c8f5 c1d2 e7e6 c3d5 a5d8",
+"e2e4 d7d5 e4d5 g8f6 d2d4 f6d5 g1f3 g7g6 f1e2 f8g7 e1g1 e8g8 c2c4 d5b6",
+"e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 f2f4 f8g7 g1f3 e8g8 f1d3 b8a6 e1g1 c7c5",
+"e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 g1f3 f8g7 f1e2 e8g8 e1g1 c7c6 a2a4 b8d7",
+"e2e4 g7g6 d2d4 f8g7 b1c3 d7d6 c1e3 a7a6 d1d2 b7b5 f2f3 b8d7 f1d3 g8f6",
+"e2e4 g7g6 d2d4 f8g7 b1c3 d7d6 f2f4 g8f6 g1f3 e8g8 f1d3 b8c6 e4e5 d6e5",
+"d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8 g1f3 h7h6 g5h4 b7b6 c4d5 e6d5",
+"d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 g1f3 f8e7 c1f4 e8g8 e2e3 c7c5 d4c5 e7c5 a2a3 b8c6",
+"d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 e7e6 e2e3 b8d7 f1d3 d5c4 d3c4 b7b5 c4d3 c8b7",
+"d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4 a2a4 c8f5 e2e3 e7e6 f1c4 f8b4 e1g1 b8d7",
+"d2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6 f1c4 c7c5 e1g1 a7a6 d1e2 b7b5 c4b3 b8c6",
+"d2d4 d7d5 g1f3 g8f6 c1f4 e7e6 e2e3 f8d6 f4g3 e8g8 b1d2 c7c5 c2c3 b8c6 f1d3 b7b6",
+"d2d4 d7d5 c1f4 g8f6 e2e3 e7e6 g1f3 c7c5 c2c3 b8c6 b1d2 f8d6 f4g3 e8g8 f1d3 d8e7",
+"d2d4 d7d5 g1f3 g8f6 e2e3 e7e6 f1d3 c7c5 b2b3 b8c6 e1g1 f8d6 c1b2 e8g8 b1d2 b7b6",
+"d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5 g1f3 c7c5 e1g1 b8c6 a2a3 b4c3",
+"d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 d1c2 e8g8 a2a3 b4c3 c2c3 b7b6 c1g5 c8b7 e2e3 d7d6",
+"d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2 e7e5 e1g1 b8c6 d4d5 c6e7",
+"d2d4 g8f6 c2c4 g7g6 b1c3 d7d5 c4d5 f6d5 e2e4 d5c3 b2c3 f8g7 g1f3 c7c5 c1e3 d8a5",
+"d2d4 g8f6 c2c4 e7e6 g1f3 b7b6 g2g3 c8b7 f1g2 f8e7 e1g1 e8g8 b1c3 f6e4 d1c2 e4c3",
+"d2d4 g8f6 g1f3 g7g6 c1f4 f8g7 e2e3 e8g8 f1e2 d7d6 h2h3 b8d7 e1g1 c7c5",
+"d2d4 g8f6 g1f3 e7e6 c1g5 h7h6 g5h4 d7d5 e2e3 f8e7 b1d2 e8g8 f1d3 b7b6 e1g1 c8b7",
+"d2d4 g8f6 c1g5 f6e4 g5f4 c7c5 f2f3 d8a5 c2c3 e4f6 d4c5 e7e6 b1d2 f8c5",
+"c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5 f1g2 d5b6 e1g1 f8e7 d2d3 e8g8",
+"c2c4 e7e5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 d2d3 d7d6 a1b1 f7f5 c1d2 g8f6 e2e3 e8g8",
+"c2c4 c7c5 g1f3 g8f6 b1c3 e7e6 g2g3 b7b6 f1g2 c8b7 e1g1 f8e7 d2d4 c5d4 d1d4 d7d6",
+"c2c4 g8f6 b1c3 e7e6 e2e4 d7d5 e4e5 d5d4 e5f6 d4c3 b2c3 d8f6 d2d4 c7c5 g1f3 b8c6",
+"c2c4 e7e6 b1c3 d7d5 d2d4 g8f6 g1f3 f8e7 c1g5 e8g8 e2e3 h7h6 g5h4 b7b6 c4d5 e6d5",
+"g1f3 d7d5 g2g3 g8f6 f1g2 e7e6 e1g1 f8e7 d2d3 e8g8 b1d2 c7c5 e2e4 b8c6 f1e1 b7b5",
+"g1f3 d7d5 c2c4 d5d4 b2b4 c7c5 e2e3 g8f6 e3d4 c5d4 d2d3 e7e5 g2g3 b8c6 f1g2 a7a5",
+"g1f3 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 d2d4 e8g8 f1e2 e7e5 e1g1 b8c6 d4d5 c6e7",
+"g1f3 g8f6 g2g3 g7g6 f1g2 f8g7 e1g1 e8g8 d2d3 d7d6 e2e4 b8c6 b1d2 e7e5 c2c3 a7a5",
+"g1f3 c7c5 c2c4 b8c6 b1c3 e7e5 g2g3 g7g6 f1g2 f8g7 e1g1 g8e7 d2d3 e8g8",
+"g1f3 d7d5 d2d4 g8f6 c2c4 e7e6 b1c3 f8e7 c1g5 e8g8 e2e3 h7h6 g5h4 b7b6 a1c1 c8b7",
+"b2b3 e7e5 c1b2 b8c6 e2e3 d7d5 f1b5 f8d6 f2f4 d8h4 g2g3 h4e7 g1f3 g8f6",
+"g2g3 d7d5 f1g2 g8f6 g1f3 c7c6 e1g1 c8f5 d2d3 e7e6 b1d2 f8e7 d1e1 e8g8",
+"f2f4 d7d5 g1f3 g8f6 e2e3 g7g6 f1e2 f8g7 e1g1 e8g8 d2d3 c7c5 d1e1 b8c6"].map(s => s.split(' '));
+  const FL = 'abcdefgh';
+  const sqn = s => FL[s & 7] + (8 - (s >> 3));
+  const uci = m => sqn(m & 63) + sqn((m >> 6) & 63) + ((m >> 12) & 7 ? 'xxnbrq'[(m >> 12) & 7] : '');
+  function inBook(moves) {
+    const u = moves.map(uci);
+    return BOOK.some(l => l.length >= u.length && u.every((x, i) => l[i] === x));
+  }
+  function bookMove(moves, elo, root) {
+    const n = moves.length;
+    const maxPly = elo < 400 ? 4 : elo < 800 ? 8 : elo < 1200 ? 12 : elo < 1600 ? 16 : 24;
+    if (n >= maxPly || Math.random() < 0.05) return null;
+    const u = moves.map(uci), c = [];
+    for (const l of BOOK) if (l.length > n && u.every((x, i) => l[i] === x)) c.push(l[n]);
+    if (!c.length) return null;
+    const pick = c[Math.floor(Math.random() * c.length)];
+    const m = root.find(x => uci(x) === pick);
+    return m == null ? null : m;
+  }
+
+  /* ---------- strength model ---------- */
+  // Calibrated by playing the bot against Stockfish (UCI_Elo) and against itself.
+  // Columns: rating, search depth, quiescence search, time budget (ms), softmax temperature (cp), chance of a random move.
+  const KP = [
+    [100, 1, 0, 250, 250, 0.37], [200, 1, 1, 250, 165, 0.27], [400, 2, 1, 400, 120, 0.18], [600, 2, 1, 500, 80, 0.10],
+    [800, 2, 1, 600, 55, 0.05], [1000, 2, 1, 600, 38, 0.01], [1200, 3, 1, 800, 45, 0], [1400, 4, 1, 1000, 28, 0],
+    [1600, 6, 1, 1400, 16, 0], [1800, 7, 1, 1800, 12, 0], [2000, 8, 1, 2500, 10, 0]
+  ];
+  function params(elo) {
+    let k;
+    if (elo >= KP[KP.length - 1][0]) k = KP[KP.length - 1];
+    else {
+      let i = 0;
+      while (i < KP.length - 2 && elo >= KP[i + 1][0]) i++;
+      const lo = KP[i], hi = KP[i + 1], f = Math.max(0, Math.min(1, (elo - lo[0]) / (hi[0] - lo[0])));
+      k = [elo, lo[1], lo[2], lo[3], lo[4] * Math.pow(hi[4] / lo[4], f), lo[5] + (hi[5] - lo[5]) * f];
+    }
+    const T = k[4];
+    return { depth: k[1], q: !!k[2], budget: k[3], T, randP: k[5], margin: Math.min(300, Math.max(30, 3 * T)) };
+  }
+
+  function think(elo, moves, over) {
+    const root = C.legal(false);
+    if (!root.length) return null;
+    if (root.length === 1) return root[0];
+    const bm = bookMove(moves || [], elo, root);
+    if (bm != null) return bm;
+    const P = Object.assign(params(elo), over || {});
+    if (over && over.T !== undefined && over.margin === undefined) P.margin = Math.min(300, Math.max(30, 3 * P.T));
+    if (Math.random() < P.randP) return root[Math.floor(Math.random() * root.length)];
+    setQ(P.q);
+    const r = searchRoot(root, P.depth, P.budget, P.margin);
+    const scores = r.scores && r.scores.filter(s => s[2]); // only moves with an exact score; the rest failed low
+    if (!scores || !scores.length) return root[Math.floor(Math.random() * root.length)];
+    let top = -INF;
+    for (const s of scores) if (s[1] > top) top = s[1];
+    if (top > MATE - 200) return scores.find(s => s[1] === top)[0];
+    const w = scores.map(s => Math.exp((s[1] - top) / P.T));
+    let sum = 0;
+    for (const x of w) sum += x;
+    let x = Math.random() * sum;
+    for (let i = 0; i < w.length; i++) { x -= w[i]; if (x <= 0) return scores[i][0]; }
+    return scores[0][0];
+  }
+
+  // Full-strength evaluation of the current position (for the game review). score is from the side to move.
+  function analyze(maxDepth, budget) {
+    const root = C.legal(false);
+    if (!root.length) return { move: null, score: C.inCheck() ? -MATE : 0, depth: 0 };
+    setQ(true);
+    const r = searchRoot(root, maxDepth, budget, 0);
+    let top = -INF, mv = root[0];
+    for (const s of r.scores || []) if (s[2] && s[1] > top) { top = s[1]; mv = s[0]; }
+    if (!r.scores) top = evaluate();
+    return { move: mv, score: top, depth: r.depth };
+  }
+
+  function perft(depth) {
+    if (depth === 0) return 1;
+    const ms = C.legal(false);
+    if (depth === 1) return ms.length;
+    let n = 0;
+    for (const m of ms) { make(m); n += perft(depth - 1); unmake(m); }
+    return n;
+  }
+
+  return { think, analyze, inBook, perft, evaluate, params };
+}
+/*ENGINE-END*/
+</script>
+
+<script>
+(function () {
+  const FILES = 'abcdefgh', LET = ['', '', 'N', 'B', 'R', 'Q', 'K'];
+  const GLYPH = ['', '\u265F', '\u265E', '\u265D', '\u265C', '\u265B', '\u265A'];
+  const PVAL = [0, 1, 3, 3, 5, 9, 0];
+  const PNAME = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
+  const TEXT = '\uFE0E';
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+
+  const C = makeCore();
+  C.setStart();
+
+  const G = { player: 1, history: [], keys: [], over: false, result: null, thinking: false,
+              flipped: false, sel: -1, targets: [], last: null, searchId: 0, pref: 'w', elo: 800, resignArm: false,
+              comm: true, log: [], review: null };
+  const $ = id => document.getElementById(id);
+  const sqName = s => FILES[s & 7] + (8 - (s >> 3));
+
+  /* ---------- bot runner (worker, with inline fallback) ---------- */
+  let worker = null, pending = new Map(), inline = null;
+  function workerSource() {
+    return '(function(){const C=(' + makeCore.toString() + ')();const E=(' + makeEngine.toString() + ')(C);' +
+      'onmessage=function(e){const d=e.data;' +
+      'if(d.type==="review"){for(const ply of d.plies){C.setStart();for(let i=0;i<ply;i++)C.make(d.moves[i]);' +
+      'const r=E.analyze(d.depth,d.budget);postMessage({id:d.id,type:"prog",ply:ply,move:r.move,score:r.score});}' +
+      'postMessage({id:d.id,type:"done"});return;}' +
+      'C.setStart();for(const m of d.moves)C.make(m);postMessage({id:d.id,move:E.think(d.elo,d.moves)});};})();';
+  }
+  function startWorker() {
+    try {
+      const url = URL.createObjectURL(new Blob([workerSource()], { type: 'text/javascript' }));
+      const w = new Worker(url);
+      w.onmessage = e => {
+        const d = e.data, cb = pending.get(d.id);
+        if (!cb) return;
+        if (d.type !== 'prog') pending.delete(d.id);
+        cb(d);
+      };
+      w.onerror = () => { worker = null; };
+      worker = w;
+    } catch (err) { worker = null; }
+  }
+  function getInline() {
+    if (!inline) { const c = makeCore(); inline = { c, e: makeEngine(c) }; }
+    return inline;
+  }
+  function requestMove(id, moves, elo, cb) {
+    if (worker) { pending.set(id, d => cb(d.move)); worker.postMessage({ id, moves, elo }); return; }
+    const I = getInline();
+    setTimeout(() => {
+      I.c.setStart();
+      for (const m of moves) I.c.make(m);
+      cb(I.e.think(elo, moves));
+    }, 30);
+  }
+  function requestReview(id, moves, plies, depth, budget, onProg, onDone) {
+    if (worker) {
+      pending.set(id, d => { if (d.type === 'prog') onProg(d); else onDone(); });
+      worker.postMessage({ type: 'review', id, moves, plies, depth, budget });
+      return;
+    }
+    const I = getInline();
+    let k = 0;
+    (function step() {
+      if (id !== G.searchId) return;
+      if (k >= plies.length) { onDone(); return; }
+      const ply = plies[k++];
+      I.c.setStart();
+      for (let i = 0; i < ply; i++) I.c.make(moves[i]);
+      const r = I.e.analyze(depth, budget);
+      onProg({ ply, move: r.move, score: r.score });
+      setTimeout(step, 0);
+    })();
+  }
+  function cancelSearch() {
+    G.searchId++; G.thinking = false; pending.clear();
+    if (worker) { worker.terminate(); startWorker(); }
+  }
+  startWorker();
+
+  /* ---------- rules helpers ---------- */
+  function sanBase(m) {
+    const from = m & 63, to = (m >> 6) & 63, promo = (m >> 12) & 7, flag = m >> 15;
+    const p = Math.abs(C.b[from]);
+    if (flag & 2) return to > from ? 'O-O' : 'O-O-O';
+    const dest = sqName(to), isCap = C.b[to] !== 0 || (flag & 1);
+    if (p === 1) {
+      let s = isCap ? FILES[from & 7] + 'x' + dest : dest;
+      if (promo) s += '=' + LET[promo];
+      return s;
+    }
+    let s = LET[p];
+    if (p !== 6) {
+      const others = C.legal(false).filter(o => o !== m && ((o >> 6) & 63) === to && Math.abs(C.b[o & 63]) === p);
+      if (others.length) {
+        if (!others.some(o => (o & 7) === (from & 7))) s += FILES[from & 7];
+        else if (!others.some(o => ((o & 63) >> 3) === (from >> 3))) s += (8 - (from >> 3));
+        else s += sqName(from);
+      }
+    }
+    return s + (isCap ? 'x' : '') + dest;
+  }
+  function insufficient() {
+    const list = [];
+    for (let s = 0; s < 64; s++) { const t = Math.abs(C.b[s]); if (t && t !== 6) list.push([t, s]); }
+    if (!list.length) return true;
+    if (list.length === 1 && (list[0][0] === 2 || list[0][0] === 3)) return true;
+    if (list.every(x => x[0] === 3)) { const c = new Set(list.map(x => ((x[1] >> 3) + (x[1] & 7)) & 1)); return c.size === 1; }
+    return false;
+  }
+  function status() {
+    const n = C.legal(false).length;
+    if (!n) return C.inCheck() ? { type: 'mate', winner: -C.st.turn } : { type: 'stalemate' };
+    if (C.st.half >= 100) return { type: 'fifty' };
+    if (insufficient()) return { type: 'insufficient' };
+    const k = G.keys[G.keys.length - 1];
+    if (G.keys.filter(x => x === k).length >= 3) return { type: 'repetition' };
+    return null;
+  }
+  function material() {
+    let s = 0;
+    for (let i = 0; i < 64; i++) { const p = C.b[i]; if (p) s += (p > 0 ? 1 : -1) * PVAL[Math.abs(p)]; }
+    return s;
+  }
+  const matAt = i => i === 0 ? 0 : G.history[i - 1].mat;
+
+  /* ---------- the commentator ---------- */
+  const LINES = {
+    rookSac: 'HE SACRIFICES... THE ROOOOOOOOOOOOOK',
+    queenSac: 'OH OH OH HE SACKED THE QUEEN AH AH HE SACKED THE QUEEN',
+    start: ['Welcome back to the board! Let\u2019s see what the bot has got.', 'Pieces are set, the crowd is quiet... let\u2019s play!', 'New game! Somebody\u2019s about to have a very good day.'],
+    youCapture: v => [`And you win the ${v}!`, `The ${v} is yours.`, `You take the ${v}. Gobbled up!`],
+    botCapture: v => [`The bot grabs your ${v}.`, `There goes your ${v}!`, `Ouch, your ${v} is gone.`],
+    queenTaken: ['THE QUEEN IS OFF THE BOARD! Everything changes now.', 'The queen has fallen! Hold on to your seats.'],
+    youCheck: ['Check! The bot\u2019s king is sweating.', 'CHECK! Forcing the issue.', 'Check. The bot has to respond.'],
+    botCheck: ['Check on you! Careful now.', 'Your king is under fire!', 'The bot gives check. Find a safe answer.'],
+    castle: ['Castles! King tucked away safely.', 'Castling. Safety first.', 'The king runs for cover.'],
+    enPassant: ['EN PASSANT! Nobody expects it!', 'En passant! The old rule strikes back.'],
+    promoQ: ['A PAWN PROMOTES! From foot soldier to queen!', 'A brand new queen! What a journey.'],
+    promoOther: ['An underpromotion! Now THAT is spicy.', 'Not a queen? Bold choice.'],
+    swingDown: ['That one\u2019s going to leave a mark.', 'You just lost material there. Time to dig in.', 'Ooh. That cost you.'],
+    swingUp: ['THE BOT BLUNDERED! Here\u2019s your chance!', 'Free material! Don\u2019t look a gift horse in the mouth.', 'The bot slipped up. Make it count!'],
+    youFiller: ['Quiet move, but the plot thickens.', 'Solid. Patient. I like it.', 'Developing the position.', 'A calm move before the storm.', 'Interesting choice...'],
+    botFiller: ['The bot responds.', 'The bot thinks that\u2019s best. We\u2019ll see.', 'Calculated.', 'And the bot makes its move.'],
+    win: ['CHECKMATE! YOU DID IT!', 'MATE! The bot never saw it coming!', 'Checkmate! Take a bow.'],
+    loss: ['Checkmate. Brutal. The bot wins this one.', 'Game over, it\u2019s mate. Shake it off, rematch?', 'The bot delivers mate. Ouch.'],
+    stalemate: ['Stalemate! A draw, but what a heartbreak.', 'No legal moves and no check. Stalemate!'],
+    draw: ['A draw. Nobody blinks.', 'Drawn. Honors even.'],
+    resign: ['You resigned. There\u2019s always the next game.', 'White flag raised. Rematch?'],
+    undo: ['Taking it back? I didn\u2019t see anything.', 'Rewinding the tape...'],
+    on: ['The commentator is back in the booth!']
+  };
+  function say(text, shout) {
+    if (!G.comm) return;
+    G.log.push({ text, shout: !!shout });
+    if (G.log.length > 3) G.log.shift();
+    renderComm();
+  }
+  function renderComm() {
+    $('comm').classList.toggle('off', !G.comm);
+    $('commToggle').setAttribute('aria-checked', G.comm ? 'true' : 'false');
+    const log = $('commLog');
+    log.innerHTML = '';
+    for (let i = G.log.length - 1; i >= 0; i--) {
+      const p = document.createElement('p');
+      p.textContent = G.log[i].text;
+      if (G.log[i].shout) p.className = 'shout';
+      log.appendChild(p);
+    }
+  }
+
+  // After C.make(m): did the mover just put a rook or queen where it can be captured for a real loss?
+  function sacrificed(m, mover, victimVal) {
+    if ((m >> 12) & 7) return 0;
+    const to = (m >> 6) & 63, p = Math.abs(C.b[to]);
+    if (p !== 4 && p !== 5) return 0;
+    const defended = C.attacked(to, mover);
+    let low = 99;
+    for (const c of C.gen(true)) {
+      if (((c >> 6) & 63) !== to) continue;
+      const a = Math.abs(C.b[c & 63]);
+      if (a === 6 && defended) continue;
+      if (PVAL[a] < low) low = PVAL[a];
+    }
+    if (low === 99) return 0;
+    const net = victimVal - PVAL[p] + (defended ? low : 0);
+    return net <= -2 ? p : 0;
+  }
+
+  function commentMove(info) {
+    if (!G.comm) return;
+    const you = info.mover === G.player, L = G.history.length;
+    let said = false;
+    if (info.sac === 5) { say(LINES.queenSac, true); said = true; }
+    else if (info.sac === 4) { say(LINES.rookSac, true); said = true; }
+    if (G.over) { commentEnd(); return; }
+    if (said) return;
+    if (info.promo) { say(pick(info.promo === 5 ? LINES.promoQ : LINES.promoOther)); return; }
+    if (!you && L >= 2) {
+      const swing = (matAt(L) - matAt(L - 2)) * G.player;
+      if (swing <= -3) { say(pick(LINES.swingDown)); return; }
+      if (swing >= 3) { say(pick(LINES.swingUp)); return; }
+    }
+    if (info.victim === 5) { say(pick(LINES.queenTaken)); return; }
+    if (info.check) { say(pick(you ? LINES.youCheck : LINES.botCheck)); return; }
+    if (info.flag & 2) { say(pick(LINES.castle)); return; }
+    if (info.flag & 1) { say(pick(LINES.enPassant)); return; }
+    if (info.victim) { say(pick((you ? LINES.youCapture : LINES.botCapture)(PNAME[info.victim]))); return; }
+    if (Math.random() < 0.3) say(pick(you ? LINES.youFiller : LINES.botFiller));
+  }
+  function commentEnd() {
+    const r = G.result;
+    if (!r) return;
+    if (r.type === 'mate') say(pick(r.winner === G.player ? LINES.win : LINES.loss));
+    else if (r.type === 'stalemate') say(pick(LINES.stalemate));
+    else if (r.type === 'resign') say(pick(LINES.resign));
+    else say(pick(LINES.draw));
+  }
+
+  /* ---------- game flow ---------- */
+  function newGame() {
+    cancelSearch();
+    C.setStart();
+    G.review = null;
+    G.history = []; G.keys = [C.key()]; G.over = false; G.result = null; G.last = null;
+    G.sel = -1; G.targets = []; G.resignArm = false;
+    G.player = G.pref === 'w' ? 1 : G.pref === 'b' ? -1 : (Math.random() < 0.5 ? 1 : -1);
+    G.flipped = G.player === -1;
+    hidePromo();
+    G.log = [];
+    say(pick(LINES.start));
+    render();
+    if (C.st.turn !== G.player) botMove();
+  }
+
+  function playMove(m, quiet) {
+    const mover = C.st.turn, from = m & 63, to = (m >> 6) & 63, flag = m >> 15;
+    const info = { mover, flag, promo: (m >> 12) & 7, piece: Math.abs(C.b[from]),
+                   victim: (flag & 1) ? 1 : Math.abs(C.b[to]), sac: 0, check: false };
+    const base = sanBase(m);
+    const cap = C.make(m);
+    if (!quiet && G.comm) info.sac = sacrificed(m, mover, PVAL[info.victim]);
+    let suffix = '';
+    if (C.inCheck()) suffix = C.legal(false).length ? '+' : '#';
+    info.check = suffix === '+';
+    G.history.push({ m, san: base + suffix, cap, mat: material() });
+    G.keys.push(C.key());
+    G.last = [from, to];
+    G.sel = -1; G.targets = [];
+    const s = status();
+    if (s) { G.over = true; G.result = s; }
+    if (quiet) return;
+    commentMove(info);
+    render();
+    if (!G.over && C.st.turn !== G.player) botMove();
+  }
+
+  function botMove() {
+    if (G.over || C.st.turn === G.player) return;
+    const id = ++G.searchId;
+    G.thinking = true;
+    render();
+    const t0 = Date.now();
+    requestMove(id, G.history.map(h => h.m), G.elo, move => {
+      setTimeout(() => {
+        if (id !== G.searchId) return;
+        G.thinking = false;
+        if (move == null) { render(); return; }
+        playMove(move);
+      }, Math.max(0, 450 - (Date.now() - t0)));
+    });
+  }
+
+  function undo() {
+    if (!G.history.length || G.review) return;
+    cancelSearch();
+    const pop = () => {
+      const h = G.history.pop();
+      C.unmake(h.m); G.keys.pop();
+    };
+    pop();
+    if (C.st.turn !== G.player && G.history.length) pop();
+    G.over = false; G.result = null;
+    const l = G.history[G.history.length - 1];
+    G.last = l ? [l.m & 63, (l.m >> 6) & 63] : null;
+    G.sel = -1; G.targets = []; G.resignArm = false;
+    hidePromo();
+    const s = status();
+    if (s) { G.over = true; G.result = s; }
+    say(pick(LINES.undo));
+    render();
+    if (!G.over && C.st.turn !== G.player) botMove();
+  }
+
+  function resign() {
+    if (G.over || G.review) return;
+    if (!G.resignArm) {
+      G.resignArm = true; render();
+      setTimeout(() => { if (G.resignArm) { G.resignArm = false; render(); } }, 2500);
+      return;
+    }
+    cancelSearch();
+    G.over = true; G.result = { type: 'resign' }; G.resignArm = false;
+    commentEnd();
+    render();
+  }
+
+  /* ---------- game review ---------- */
+  const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  const clampCp = s => Math.max(-2000, Math.min(2000, s));
+  const CLS_LABEL = { best: 'Best', good: 'Good', book: 'Book', inacc: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
+  const CLS_MARK = { inacc: '?!', mistake: '?', blunder: '??' };
+  const bookCache = new Map();
+  function inBookAt(i) { // is the move at index i still inside the opening book?
+    if (bookCache.has(i)) return bookCache.get(i);
+    const r = getInline().e.inBook(G.history.slice(0, i + 1).map(h => h.m));
+    bookCache.set(i, r);
+    return r;
+  }
+
+  function startReview() {
+    if (!G.over || !G.history.length || G.review) return;
+    cancelSearch();
+    const n = G.history.length;
+    bookCache.clear();
+    G.review = { ply: n, state: 'running', done: 0, total: n + 1, score: new Array(n + 1).fill(null),
+                 best: new Array(n + 1).fill(null), cls: [], delta: [], acc: { 1: null, '-1': null }, cnt: {} };
+    render();
+    const plies = []; for (let i = 0; i <= n; i++) plies.push(i);
+    runReview(plies, 6, 220, () => {
+      const R = G.review;
+      computeReview();
+      const sus = R.cls.map((c, i) => [c, i]).filter(x => x[0] === 'inacc' || x[0] === 'mistake' || x[0] === 'blunder')
+        .sort((a, b) => R.delta[b[1]] - R.delta[a[1]]).slice(0, 9);
+      const set = new Set();
+      for (const x of sus) { set.add(x[1]); set.add(x[1] + 1); }
+      const again = [...set].sort((a, b) => a - b);
+      if (!again.length) { R.state = 'done'; render(); return; }
+      R.state = 'refining';
+      render();
+      runReview(again, 10, 800, () => { computeReview(); R.state = 'done'; render(); });
+    });
+  }
+  let lastRender = 0;
+  function throttledRender() { const t = Date.now(); if (t - lastRender > 350) { lastRender = t; render(); } else renderStatus(); }
+  function runReview(plies, depth, budget, then) {
+    const id = ++G.searchId, R = G.review;
+    R.done = 0; R.total = plies.length;
+    requestReview(id, G.history.map(h => h.m), plies, depth, budget, d => {
+      if (id !== G.searchId || !G.review) return;
+      R.score[d.ply] = d.score; R.best[d.ply] = d.move; R.done++;
+      computeReview(); throttledRender();
+    }, () => { if (id === G.searchId && G.review) then(); });
+  }
+  function computeReview() {
+    const R = G.review, n = G.history.length;
+    const accs = { 1: [], '-1': [] };
+    R.cnt = { 1: { inacc: 0, mistake: 0, blunder: 0 }, '-1': { inacc: 0, mistake: 0, blunder: 0 } };
+    R.cls = new Array(n).fill(null); R.delta = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      if (R.score[i] == null || R.score[i + 1] == null) continue;
+      const mover = i % 2 === 0 ? 1 : -1;
+      if (inBookAt(i)) { R.cls[i] = 'book'; continue; }
+      let d = Math.max(0, winPct(clampCp(R.score[i])) - winPct(clampCp(-R.score[i + 1])));
+      const isBest = G.history[i].m === R.best[i];
+      if (isBest) d = 0;
+      R.delta[i] = d;
+      const c = isBest || d < 1 ? 'best' : d < 5 ? 'good' : d < 10 ? 'inacc' : d < 20 ? 'mistake' : 'blunder';
+      R.cls[i] = c;
+      if (R.cnt[mover][c] !== undefined) R.cnt[mover][c]++;
+      accs[mover].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * d) - 3.1669)));
+    }
+    for (const c of [1, -1]) R.acc[c] = accs[c].length ? accs[c].reduce((x, y) => x + y, 0) / accs[c].length : null;
+  }
+  function goTo(p) {
+    const R = G.review, n = G.history.length;
+    p = Math.max(0, Math.min(n, p));
+    while (R.ply > p) { C.unmake(G.history[R.ply - 1].m); R.ply--; }
+    while (R.ply < p) { C.make(G.history[R.ply].m); R.ply++; }
+    const l = G.history[R.ply - 1];
+    G.last = l ? [l.m & 63, (l.m >> 6) & 63] : null;
+    render();
+  }
+  function exitReview() {
+    if (!G.review) return;
+    cancelSearch();
+    goTo(G.history.length);
+    G.review = null;
+    render();
+  }
+  function evalText(i) {
+    const s = G.review.score[i];
+    if (s == null) return '';
+    const w = (i % 2 === 0 ? 1 : -1) * s;
+    if (Math.abs(w) > 20000) return w > 0 ? 'White mates' : 'Black mates';
+    return (w >= 0 ? '+' : '\u2212') + (Math.abs(w) / 100).toFixed(1);
+  }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+
+  function renderReviewPanel() {
+    const R = G.review, panel = $('panel');
+    panel.classList.toggle('reviewing', !!R);
+    $('review').hidden = !R;
+    const arrow = $('arrow');
+    arrow.innerHTML = '';
+    if (!R) return;
+    const n = G.history.length;
+
+    let html = '';
+    for (const c of [1, -1]) {
+      const a = R.acc[c], k = R.cnt[c] || {};
+      html += '<div><div class="lbl">' + (c === G.player ? 'You' : 'Bot') + ' \u00B7 ' + (c === 1 ? 'White' : 'Black') + '</div>' +
+        '<div class="big">' + (a == null ? '\u2013' : Math.round(a) + '%') + '</div>' +
+        '<div class="cnt">' + (a == null ? 'accuracy' : plural(k.blunder || 0, 'blunder') + ' \u00B7 ' + plural(k.mistake || 0, 'mistake') + ' \u00B7 ' + (k.inacc === 1 ? '1 inaccuracy' : (k.inacc || 0) + ' inaccuracies')) + '</div></div>';
+    }
+    $('acc').innerHTML = html;
+
+    const W = 300, H = 72, mid = H / 2;
+    const xy = i => {
+      const s = R.score[i];
+      const w = s == null ? 0 : Math.max(-800, Math.min(800, (i % 2 === 0 ? 1 : -1) * s));
+      return [n ? i / n * W : 0, mid - w / 800 * (mid - 3)];
+    };
+    let d = '';
+    for (let i = 0; i <= n; i++) { const p = xy(i); d += (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }
+    const cx = n ? R.ply / n * W : 0;
+    $('graph').innerHTML = '<rect width="' + W + '" height="' + H + '" fill="#10151c"/>' +
+      '<path d="' + d + 'L' + W + ' ' + H + 'L0 ' + H + 'Z" fill="#c5d1de"/>' +
+      '<line x1="0" y1="' + mid + '" x2="' + W + '" y2="' + mid + '" stroke="#5f7893" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>' +
+      '<path d="' + d + '" fill="none" stroke="#5f7893" stroke-width="1.5" vector-effect="non-scaling-stroke"/>' +
+      '<line x1="' + cx + '" y1="0" x2="' + cx + '" y2="' + H + '" stroke="#ffb02e" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+
+    const note = $('rvNote');
+    if (R.ply === 0) note.textContent = 'Starting position. Use the arrows, click a move, or click the graph.';
+    else {
+      const i = R.ply - 1, c = R.cls[i], h = G.history[i];
+      const label = (i % 2 === 0 ? (i / 2 + 1) + '.' : (Math.floor(i / 2) + 1) + '...') + ' ' + h.san;
+      let t = '';
+      if (c) t += '<span class="tag c-' + c + '">' + CLS_LABEL[c] + '</span>';
+      t += '<b>' + label + '</b>';
+      const ev = evalText(R.ply);
+      if (ev) t += ' \u00B7 eval ' + ev;
+      const bm = R.best[i];
+      if (bm != null && (c === 'inacc' || c === 'mistake' || c === 'blunder') && bm !== h.m) {
+        C.unmake(h.m);
+        const bs = sanBase(bm);
+        C.make(h.m);
+        t += '<br>Best was <b>' + bs + '</b>.';
+        const pt = sq => { const col = G.flipped ? 7 - (sq & 7) : sq & 7, row = G.flipped ? 7 - (sq >> 3) : sq >> 3; return [col + .5, row + .5]; };
+        const a = pt(bm & 63), z = pt((bm >> 6) & 63);
+        const dx = z[0] - a[0], dy = z[1] - a[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+        const hx = z[0] - ux * .1, hy = z[1] - uy * .1, bx = hx - ux * .38, by = hy - uy * .38;
+        arrow.innerHTML = '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + bx + '" y2="' + by + '"/>' +
+          '<polygon points="' + hx + ',' + hy + ' ' + (bx - uy * .24) + ',' + (by + ux * .24) + ' ' + (bx + uy * .24) + ',' + (by - ux * .24) + '"/>';
+      } else if (c === 'best') t += '<br>The engine agrees with this move.';
+      note.innerHTML = t;
+    }
+    $('rvFirst').disabled = $('rvPrev').disabled = R.ply === 0;
+    $('rvNext').disabled = $('rvLast').disabled = R.ply === n;
+  }
+
+  /* ---------- input ---------- */
+  function onSquare(s) {
+    if (G.over || G.thinking || G.review || C.st.turn !== G.player || !$('promo').hidden) return;
+    if (G.sel >= 0) {
+      const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
+      if (mv.length === 1) { playMove(mv[0]); return; }
+      if (mv.length > 1) { showPromo(mv); return; }
+    }
+    if (C.b[s] * G.player > 0) {
+      G.sel = s;
+      G.targets = C.legal(false).filter(m => (m & 63) === s);
+    } else { G.sel = -1; G.targets = []; }
+    render();
+  }
+  function showPromo(mv) {
+    const box = $('promoChoices');
+    box.innerHTML = '';
+    for (const pt of [5, 4, 3, 2]) {
+      const m = mv.find(x => ((x >> 12) & 7) === pt);
+      const btn = document.createElement('button');
+      btn.className = G.player === 1 ? 'pw' : 'pb';
+      btn.textContent = GLYPH[pt] + TEXT;
+      btn.setAttribute('aria-label', 'Promote to ' + ['', '', 'knight', 'bishop', 'rook', 'queen'][pt]);
+      btn.addEventListener('click', e => { e.stopPropagation(); hidePromo(); playMove(m); });
+      box.appendChild(btn);
+    }
+    $('promo').hidden = false;
+  }
+  function hidePromo() { $('promo').hidden = true; }
+
+  /* ---------- rendering ---------- */
+  const board = $('board');
+  const cells = [];
+  for (let i = 0; i < 64; i++) {
+    const c = document.createElement('button');
+    c.className = 'sq';
+    c.tabIndex = -1;
+    c.innerHTML = '<span class="pc"></span>';
+    board.appendChild(c);
+    cells.push(c);
+  }
+  board.addEventListener('click', e => {
+    const c = e.target.closest('.sq');
+    if (c) onSquare(+c.dataset.sq);
+  });
+
+  function tierName(e) {
+    return e < 300 ? 'Just learned the rules' : e < 600 ? 'Beginner' : e < 900 ? 'Casual' : e < 1200 ? 'Improving'
+         : e < 1500 ? 'Club player' : e < 1800 ? 'Strong club player' : 'Advanced';
+  }
+
+  function viewHistory() { return G.review ? G.history.slice(0, G.review.ply) : G.history; }
+  function captured(color, hist) { // pieces captured BY color
+    return hist.filter(h => h.cap * color < 0).map(h => Math.abs(h.cap)).sort((a, b) => b - a);
+  }
+  function fillBar(el, color, hist) {
+    const mine = captured(color, hist), theirs = captured(-color, hist);
+    const sum = a => a.reduce((x, y) => x + PVAL[y], 0);
+    el.querySelector('.who').textContent = color === G.player ? 'You' : 'Bot \u00B7 ' + G.elo;
+    el.querySelector('.tray').innerHTML = mine.map(p => '<span class="' + (color === 1 ? 't-b' : 't-w') + '">' + GLYPH[p] + TEXT + '</span>').join('');
+    const d = sum(mine) - sum(theirs);
+    el.querySelector('.adv').textContent = d > 0 ? '+' + d : '';
+  }
+
+  function statusText() {
+    const r = G.result;
+    if (r) {
+      switch (r.type) {
+        case 'mate': return [r.winner === G.player ? 'Checkmate. You win.' : 'Checkmate. The bot wins.', r.winner === G.player ? 'win' : 'loss'];
+        case 'resign': return ['You resigned.', 'loss'];
+        case 'stalemate': return ['Draw by stalemate.', 'over'];
+        case 'fifty': return ['Draw by the fifty-move rule.', 'over'];
+        case 'insufficient': return ['Draw: not enough pieces to mate.', 'over'];
+        case 'repetition': return ['Draw by threefold repetition.', 'over'];
+      }
+    }
+    return null;
+  }
+
+  function renderStatus() {
+    const R = G.review;
+    const st = $('status');
+    const over = statusText();
+    st.className = 'status' + (over ? ' ' + over[1] + (over[1] === 'over' ? '' : ' over') : '');
+    if (R) {
+      if (R.state === 'done') st.textContent = 'Game review';
+      else {
+        const pct = R.total ? Math.round(R.done / R.total * 100) : 0;
+        st.innerHTML = '<div style="width:100%">' + (R.state === 'running' ? 'Analyzing the game' : 'Double-checking the big swings') + ' \u00B7 ' + pct + '%<div class="prog"><i style="width:' + pct + '%"></i></div></div>';
+      }
+    } else if (over) st.textContent = over[0];
+    else if (G.thinking) st.innerHTML = 'Bot is thinking <span class="dots"><i></i><i></i><i></i></span>';
+    else st.textContent = (C.inCheck() ? 'Check. ' : '') + 'Your move as ' + (G.player === 1 ? 'White.' : 'Black.');
+  }
+
+  function render() {
+    const R = G.review, hist = viewHistory();
+    const kingSq = C.inCheck() ? C.ks[C.st.turn === 1 ? 0 : 1] : -1;
+    const targetSet = new Map(G.targets.map(m => [(m >> 6) & 63, m]));
+    for (let i = 0; i < 64; i++) {
+      const s = G.flipped ? 63 - i : i;
+      const c = cells[i], p = C.b[s];
+      const r = s >> 3, f = s & 7;
+      let cls = 'sq' + (((r + f) & 1) ? ' dk' : '');
+      if (G.last && (G.last[0] === s || G.last[1] === s)) cls += ' last';
+      if (s === G.sel) cls += ' sel';
+      if (s === kingSq) cls += ' check';
+      if (targetSet.has(s)) cls += ' hint' + (p !== 0 || (targetSet.get(s) >> 15) & 1 ? ' cap' : '');
+      c.className = cls;
+      c.dataset.sq = s;
+      const pc = c.firstChild;
+      pc.className = 'pc ' + (p > 0 ? 'w' : 'b');
+      pc.textContent = p ? GLYPH[Math.abs(p)] + TEXT : '';
+      c.setAttribute('aria-label', sqName(s) + (p ? ' ' + (p > 0 ? 'white' : 'black') + ' ' + PNAME[Math.abs(p)] : ' empty'));
+      c.querySelectorAll('.co').forEach(n => n.remove());
+      if (i % 8 === 0) { const n = document.createElement('span'); n.className = 'co rk'; n.textContent = 8 - r; c.appendChild(n); }
+      if (i >= 56) { const n = document.createElement('span'); n.className = 'co fl'; n.textContent = FILES[f]; c.appendChild(n); }
+    }
+
+    fillBar($('barTop'), G.flipped ? 1 : -1, hist);
+    fillBar($('barBot'), G.flipped ? -1 : 1, hist);
+    renderStatus();
+
+    const mv = $('moves');
+    if (!G.history.length) mv.innerHTML = '<div class="empty">Moves will appear here.</div>';
+    else {
+      const cur = R ? R.ply - 1 : G.history.length - 1;
+      const cell = i => {
+        const h = G.history[i];
+        if (!h) return '<div class="m"></div>';
+        if (!R) return '<div class="m' + (i === cur ? ' cur' : '') + '">' + h.san + '</div>';
+        const c = R.cls[i], mk = CLS_MARK[c];
+        return '<button class="m' + (i === cur ? ' cur' : '') + '" data-ply="' + (i + 1) + '">' + h.san + (mk ? '<span class="mk c-' + c + '">' + mk + '</span>' : '') + '</button>';
+      };
+      let html = '';
+      for (let i = 0; i < G.history.length; i += 2) html += '<div class="n">' + (i / 2 + 1) + '.</div>' + cell(i) + cell(i + 1);
+      mv.innerHTML = html;
+      const el = mv.querySelector('.cur');
+      if (R && el) el.scrollIntoView({ block: 'nearest' });
+      else mv.scrollTop = mv.scrollHeight;
+    }
+
+    $('undo').disabled = !G.history.length || !!R;
+    $('resign').disabled = G.over || !G.history.length || !!R;
+    $('resign').textContent = G.resignArm ? 'Sure?' : 'Resign';
+    $('reviewRow').hidden = !(G.over && G.history.length);
+    $('reviewBtn').textContent = R ? 'Back to game' : 'Review game';
+    document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === G.pref ? 'true' : 'false'));
+    renderElo();
+    renderComm();
+    renderReviewPanel();
+    try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(snap); } catch (e) {}
+  }
+
+  function renderElo() {
+    $('eloNum').textContent = G.elo;
+    $('tier').textContent = tierName(G.elo);
+    $('elo').value = G.elo;
+    $('elo').style.setProperty('--pct', ((G.elo - 100) / 1900 * 100) + '%');
+    document.querySelectorAll('#presets .chip').forEach(c => c.setAttribute('aria-pressed', +c.dataset.elo === G.elo ? 'true' : 'false'));
+  }
+
+  function save() { try { localStorage.setItem('elo-chess', JSON.stringify({ elo: G.elo, pref: G.pref, comm: G.comm })); } catch (e) {} }
+  function snap() { return { elo: G.elo, pref: G.pref, comm: G.comm, player: G.player, flipped: G.flipped, moves: G.history.map(h => h.m) }; }
+
+  /* ---------- wiring ---------- */
+  const presets = $('presets');
+  for (const e of [400, 800, 1200, 1600, 2000]) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.dataset.elo = e; b.textContent = e; b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => { G.elo = e; save(); render(); });
+    presets.appendChild(b);
+  }
+  $('elo').addEventListener('input', e => { G.elo = +e.target.value; save(); render(); });
+  $('undo').addEventListener('click', undo);
+  $('resign').addEventListener('click', resign);
+  $('flip').addEventListener('click', () => { G.flipped = !G.flipped; render(); });
+  $('newgame').addEventListener('click', newGame);
+  $('promo').addEventListener('click', () => hidePromo());
+  document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => { G.pref = b.dataset.side; save(); render(); }));
+  $('commToggle').addEventListener('click', () => {
+    G.comm = !G.comm; save();
+    if (G.comm) say(pick(LINES.on)); else renderComm();
+  });
+  $('reviewBtn').addEventListener('click', () => { if (G.review) exitReview(); else startReview(); });
+  $('rvFirst').addEventListener('click', () => G.review && goTo(0));
+  $('rvPrev').addEventListener('click', () => G.review && goTo(G.review.ply - 1));
+  $('rvNext').addEventListener('click', () => G.review && goTo(G.review.ply + 1));
+  $('rvLast').addEventListener('click', () => G.review && goTo(G.history.length));
+  $('moves').addEventListener('click', e => {
+    const b = e.target.closest('button.m');
+    if (b && G.review) goTo(+b.dataset.ply);
+  });
+  $('graph').addEventListener('click', e => {
+    if (!G.review) return;
+    const r = $('graph').getBoundingClientRect();
+    goTo(Math.round((e.clientX - r.left) / r.width * G.history.length));
+  });
+  document.addEventListener('keydown', e => {
+    if (!G.review || e.target.closest('input, select')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(G.review.ply - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); goTo(G.review.ply + 1); }
+    else if (e.key === 'Home') { e.preventDefault(); goTo(0); }
+    else if (e.key === 'End') { e.preventDefault(); goTo(G.history.length); }
+  });
+
+  function start(data) {
+    try {
+      const s = JSON.parse(localStorage.getItem('elo-chess') || 'null');
+      if (s) { G.elo = s.elo || G.elo; G.pref = s.pref || G.pref; if (typeof s.comm === 'boolean') G.comm = s.comm; }
+    } catch (e) {}
+    if (data && data.moves) {
+      G.elo = data.elo || G.elo; G.pref = data.pref || G.pref;
+      if (typeof data.comm === 'boolean') G.comm = data.comm;
+      C.setStart(); G.keys = [C.key()]; G.history = [];
+      G.player = data.player || 1; G.flipped = !!data.flipped;
+      for (const m of data.moves) playMove(m, true);
+      render();
+      if (!G.over && C.st.turn !== G.player) botMove();
+      return;
+    }
+    newGame();
+  }
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>
