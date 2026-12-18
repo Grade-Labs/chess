@@ -111,12 +111,11 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .robot { width: 92px; flex: none; display: block; }
 .robot .eye { fill: var(--accent); transition: all .18s ease; }
 .robot .brow, .robot .mouth { fill: none; stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; transition: d .18s ease; }
-.robot .eyes { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; }
+.robot .eyes { transform-box: fill-box; transform-origin: center; }
 .robot .bulb { fill: var(--accent); }
 .robot.thinking .bulb { animation: pulse .8s infinite ease-in-out; }
-@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.12); } }
 @keyframes pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .robot .eyes, .robot.thinking .bulb { animation: none; } .robot .eye, .robot .brow, .robot .mouth { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .robot.thinking .bulb { animation: none; } .robot .eye, .robot .brow, .robot .mouth { transition: none; } }
 .bubble { position: relative; flex: 1; min-width: 0; min-height: 112px; background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 12px; }
 .bubble::before { content: ""; position: absolute; left: -8px; top: 26px; width: 14px; height: 14px; background: var(--ink); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
 .bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
@@ -217,6 +216,53 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .moves .mk.c-inacc { color: var(--c-inacc); } .moves .mk.c-mistake { color: var(--c-mistake); }
 .moves .mk.c-miss { color: var(--c-miss); } .moves .mk.c-blunder { color: var(--c-blunder); }
 .moves .mk { background: none; }
+
+/* review: move-type badge + tint on the piece that moved */
+.sq.rv::before { content: ""; position: absolute; inset: 0; opacity: .6; }
+.sq.rv-brilliant::before { background: var(--c-brilliant); } .sq.rv-awesome::before { background: var(--c-awesome); }
+.sq.rv-best::before { background: var(--c-best); } .sq.rv-excellent::before { background: var(--c-excellent); }
+.sq.rv-good::before { background: var(--c-good); } .sq.rv-book::before { background: var(--c-book); }
+.sq.rv-inacc::before { background: var(--c-inacc); } .sq.rv-mistake::before { background: var(--c-mistake); }
+.sq.rv-miss::before { background: var(--c-miss); } .sq.rv-blunder::before { background: var(--c-blunder); }
+.bdg { position: absolute; top: .3cqw; right: .3cqw; z-index: 4; min-width: 3.8cqw; height: 3.8cqw; padding: 0 .6cqw; border-radius: 999px; display: grid; place-items: center;
+  font: 800 2.3cqw/1 var(--f-body); color: #0e131a; box-shadow: 0 0 0 .3cqw rgba(14,19,26,.55); pointer-events: none; }
+.moves .mk { background: none; }
+.moves .mk.c-best { color: var(--c-best); } .moves .mk.c-excellent { color: var(--c-excellent); } .moves .mk.c-good { color: var(--c-good); } .moves .mk.c-book { color: var(--c-book); }
+
+/* start screen + 'you are' banner */
+.start { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8,11,16,.86); backdrop-filter: blur(3px); }
+.start[hidden], .banner[hidden], .fsbar { display: none; }
+.start-card { width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.start-card .set-head { justify-content: space-between; text-align: left; }
+.start-card h2 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 30px; }
+.start-sub { margin: 0; color: var(--muted); font-size: 14.5px; }
+.robot.big { width: 84px; margin: 0 auto; }
+.play { flex: none; padding: 14px; font-size: 18px; }
+.banner { position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%); padding: 12px 22px; border-radius: 12px; background: rgba(14,19,26,.92); border: 1px solid var(--accent);
+  font-family: var(--f-display); font-weight: 800; font-size: clamp(16px, 4cqw, 26px); text-align: center; white-space: nowrap; pointer-events: none; animation: bannerOut 3s ease forwards; }
+@keyframes bannerOut { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .banner { animation: none; } }
+
+/* full screen: just the board, the eval bar, the opponent and a few buttons */
+body.fs { padding: 8px; }
+body.fs .title, body.fs .panel, body.fs .opening { display: none; }
+body.fs .app { max-width: none; height: calc(100vh - 16px); height: calc(100dvh - 16px); margin: 0; grid-template-columns: auto minmax(200px, 1fr); grid-template-rows: 1fr; grid-template-areas: "board opp"; align-items: center; gap: 16px; }
+body.fs .board-col { --bs: min(calc(100dvh - 140px), calc(100vw - 330px)); width: var(--bs); max-width: 100%; justify-self: center; }
+body.fs .opp { align-self: center; flex-direction: column; align-items: center; text-align: left; }
+body.fs .robot { width: 110px; }
+body.fs .bubble::before { display: none; }
+body.fs .bubble { width: 100%; }
+body.fs .fsbar { display: flex; flex-wrap: wrap; gap: 6px; }
+body.fs .fsbar .btn { min-width: 0; padding: 7px 8px; font-size: 13px; }
+body.fs .fsbar [hidden] { display: none; }
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  body.fs .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "opp" "board"; align-items: start; gap: 8px; }
+  body.fs .board-col { --bs: min(calc(100vw - 16px), calc(100dvh - 300px)); }
+  body.fs .opp { flex-direction: row; align-items: flex-start; padding: 8px; }
+  body.fs .robot { width: 56px; }
+  body.fs .bubble { min-height: 0; padding: 6px 10px 8px; }
+  body.fs .bubble::before { display: block; }
+}
 </style>
 </head>
 <body>
@@ -232,6 +278,7 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
       <div class="frame">
         <div class="board" id="board" role="group" aria-label="Chess board"></div>
         <svg class="arrow" id="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        <div class="banner" id="banner" hidden></div>
         <div class="promo" id="promo" hidden><div class="choices" id="promoChoices"></div></div>
       </div>
       <div class="evalbar" id="evalbar" hidden role="img" aria-label="Evaluation bar">
@@ -240,6 +287,15 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
     </div>
     <div class="bar" id="barBot"><span class="who"></span><span class="tray"></span><span class="adv"></span></div>
     <p class="opening" id="opening"></p>
+    <div class="fsbar" id="fsbar">
+      <button class="btn" id="fsUndo">Undo</button>
+      <button class="btn" id="fsHint">Hint</button>
+      <button class="btn" id="fsPrev" hidden aria-label="Previous move">&lsaquo;</button>
+      <button class="btn" id="fsNext" hidden aria-label="Next move">&rsaquo;</button>
+      <button class="btn primary" id="fsReview" hidden>Review</button>
+      <button class="btn" id="fsNew">New game</button>
+      <button class="btn" id="fsExit">Exit full screen</button>
+    </div>
   </section>
 
   <section class="opp" id="opp" aria-label="Your opponent">
@@ -291,6 +347,7 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
     <div class="row">
       <button class="btn primary" id="newgame">New game</button>
       <button class="btn" id="pgn">Save PGN</button>
+      <button class="btn" id="fsBtn">Full screen</button>
       <button class="btn primary" id="reviewBtn" hidden>Review game</button>
     </div>
 
@@ -313,6 +370,26 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
     </div>
   </aside>
 </main>
+<div class="start" id="start" hidden role="dialog" aria-modal="true" aria-labelledby="startTitle">
+  <div class="start-card">
+    <svg class="robot big" viewBox="0 0 100 110" aria-hidden="true">
+      <line x1="50" y1="5" x2="50" y2="20" stroke="#5f7893" stroke-width="3" stroke-linecap="round"/>
+      <circle class="bulb" cx="50" cy="6" r="5"/>
+      <rect x="14" y="20" width="72" height="66" rx="16" fill="#263140" stroke="#5f7893" stroke-width="3"/>
+      <rect x="22" y="28" width="56" height="50" rx="10" fill="#0e131a"/>
+      <rect class="eye" x="32" y="38" width="12" height="14" rx="4"/><rect class="eye" x="56" y="38" width="12" height="14" rx="4"/>
+      <path class="mouth" d="M38 64 Q50 72 62 64"/>
+    </svg>
+    <h2 id="startTitle">Elo chess</h2>
+    <p class="start-sub">Play a bot set to the rating you choose. Pick your side, then press Play.</p>
+    <div class="set-head"><span class="set-label">You play</span>
+      <div class="seg" id="sseg"><button data-side="w" aria-pressed="true">White</button><button data-side="r" aria-pressed="false">Random</button><button data-side="b" aria-pressed="false">Black</button></div></div>
+    <div class="set-head"><span class="set-label">Bot rating</span>
+      <span class="set-val"><span class="elo-num" id="sEloNum">800</span><span class="tier" id="sTier">Casual</span></span></div>
+    <input class="range" id="sElo" type="range" min="100" max="2000" step="50" value="800" aria-label="Bot rating">
+    <button class="btn primary play" id="playBtn">Play</button>
+  </div>
+</div>
 
 <script>
 /*CORE-START*/
@@ -1031,7 +1108,7 @@ function makeEngine(C) {
 
   const G = { player: 1, history: [], keys: [], over: false, result: null, thinking: false,
               flipped: false, sel: -1, targets: [], last: null, searchId: 0, pref: 'w', elo: 800, resignArm: false,
-              comm: true, log: [], review: null, mood: 'neutral', hint: null, hintBusy: false, anim: null };
+              comm: true, log: [], review: null, mood: 'neutral', hint: null, hintBusy: false, anim: null, vid: 0, pre: null, preSel: -1 };
   const $ = id => document.getElementById(id);
   const sqName = s => FILES[s & 7] + (8 - (s >> 3));
   const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1249,12 +1326,7 @@ function makeEngine(C) {
 
   function commentMove(info) {
     const you = info.mover === G.player, L = G.history.length;
-    const sacMood = you ? 'shock' : 'smug';
-    let said = false;
-    if (info.sac === 5) { say(LINES.queenSac, true, sacMood); said = true; }
-    else if (info.sac === 4) { say(LINES.rookSac, true, sacMood); said = true; }
     if (G.over) { commentEnd(); return; }
-    if (said) return;
     if (info.promo) {
       const q = info.promo === 5;
       say(pick(you ? (q ? LINES.promoYou : LINES.promoYouUnder) : (q ? LINES.promoBot : LINES.promoBotUnder)), false, you ? 'worried' : 'happy');
@@ -1300,7 +1372,16 @@ function makeEngine(C) {
     G.log = []; G.mood = 'neutral';
     say(pick(LINES.start));
     render();
+    showBanner(G.player === 1 ? 'You are White \u2014 your move' : 'You are Black \u2014 I move first');
     if (C.st.turn !== G.player) botMove();
+  }
+  let bannerTimer = 0;
+  function showBanner(text) {
+    const b = $('banner');
+    b.textContent = text; b.hidden = false;
+    b.style.animation = 'none'; b.getBoundingClientRect(); b.style.animation = '';
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => { b.hidden = true; }, 3000);
   }
 
   function playMove(m, quiet) {
@@ -1324,9 +1405,34 @@ function makeEngine(C) {
     G.anim = { from, to };
     commentMove(info);
     render();
-    if (!G.over && C.st.turn !== G.player) botMove();
-    else if (!G.over && G.pre) tryPremove();
-    else G.pre = null;
+    const follow = () => {
+      if (!G.over && C.st.turn !== G.player) botMove();
+      else if (!G.over && G.pre) tryPremove();
+      else G.pre = null;
+    };
+    if (!G.over && info.sac) verifySac(info, m, mover === G.player, follow);
+    else follow();
+  }
+
+  // A rook or queen that can be taken only gets the big voice line if the engine agrees it is a real
+  // sacrifice (the same test the game review uses for Brilliant), not a blunder or a plain trade.
+  function isBrilliantSac(d, wa, wb, mateScore) { return d <= 2 && wa >= 45 && (wb <= 92 || mateScore > 20000); }
+  function verifySac(info, m, human, follow) {
+    const L = G.history.length, moves = G.history.map(h => h.m), sc = {};
+    const id = human ? ++G.searchId : 1e6 + (++G.vid);
+    if (human) { G.thinking = true; render(); }
+    requestReview(id, moves, [L - 1, L], 8, 450, 120, d => { sc[d.ply] = d; }, () => {
+      if (human) { if (id !== G.searchId) return; G.thinking = false; }
+      const same = G.history.length >= L && G.history[L - 1].m === m;
+      if (same && sc[L - 1] && sc[L]) {
+        const wb = winPct(clampCp(sc[L - 1].score)), wa = winPct(clampCp(-sc[L].score));
+        const d = sc[L - 1].move === m ? 0 : Math.max(0, wb - wa);
+        if (isBrilliantSac(d, wa, wb, -sc[L].score)) say(info.sac === 5 ? LINES.queenSac : LINES.rookSac, true, human ? 'shock' : 'smug');
+      }
+      render();
+      if (human) follow();
+    });
+    if (!human) follow();
   }
 
   function botMove() {
@@ -1469,9 +1575,9 @@ function makeEngine(C) {
   /* ---------- game review ---------- */
   const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
   const clampCp = s => Math.max(-2000, Math.min(2000, s));
-  const LABELS = ['brilliant', 'awesome', 'best', 'excellent', 'good', 'inacc', 'mistake', 'miss', 'blunder'];
+  const LABELS = ['book', 'brilliant', 'awesome', 'best', 'excellent', 'good', 'inacc', 'mistake', 'miss', 'blunder'];
   const CLS_LABEL = { brilliant: 'Brilliant', awesome: 'Awesome', best: 'Best', excellent: 'Excellent', good: 'Good', inacc: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder', book: 'Book' };
-  const CLS_MARK = { brilliant: '!!', awesome: '!', inacc: '?!', mistake: '?', miss: '\u00D7', blunder: '??' };
+  const CLS_MARK = { brilliant: '!!', awesome: '!', best: '\u2605', excellent: '\u2713', good: '\u25CB', book: 'B', inacc: '?!', mistake: '?', miss: '\u00D7', blunder: '??' };
   const bookCache = new Map();
   function inBookAt(i) { // is the move at index i still inside the opening book?
     if (bookCache.has(i)) return bookCache.get(i);
@@ -1551,7 +1657,7 @@ function makeEngine(C) {
       const d = R.delta[i], wb = R.wb[i], wa = R.wa[i];
       const prevD = i > 0 && R.cls[i - 1] && R.cls[i - 1] !== 'book' ? R.delta[i - 1] : 0;
       let c = (R.isBest[i] || d < 0.5) ? 'best' : d < 2 ? 'excellent' : d < 5 ? 'good' : d < 10 ? 'inacc' : d < 20 ? 'mistake' : 'blunder';
-      if (d <= 2 && R.sacs[i] && wa >= 45 && wb <= 92) c = 'brilliant';
+      if (R.sacs[i] && isBrilliantSac(d, wa, wb, -R.score[i + 1])) c = 'brilliant';
       else if (c === 'best' && R.isBest[i] && R.gap[i] >= 120 && R.nLegal[i] > 1 && wb > 8 && wb < 92) c = 'awesome';
       else if ((c === 'inacc' || c === 'mistake') && (prevD >= 10 || (wb >= 75 && wa < wb - 10))) c = 'miss';
       R.cls[i] = c;
@@ -1769,9 +1875,17 @@ function makeEngine(C) {
     if (G.preSel >= 0) {
       const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
       if (mv.length) {
-        const m = mv.find(x => ((x >> 12) & 7) === 5) || mv[0]; // premoved pawns promote to a queen
-        G.pre = { from: G.preSel, to: s, promo: (m >> 12) & 7 };
-        G.preSel = -1; G.targets = []; render(); return;
+        const from = G.preSel;
+        const set = m => {
+          if (C.st.turn === G.player) { // the bot already replied while you were choosing: just play it if still legal
+            G.preSel = -1; G.targets = [];
+            const m2 = C.legal(false).find(x => (x & 63) === from && ((x >> 6) & 63) === s && ((x >> 12) & 7) === ((m >> 12) & 7));
+            if (m2 != null) playMove(m2); else render();
+            return;
+          }
+          G.pre = { from, to: s, promo: (m >> 12) & 7 }; G.preSel = -1; G.targets = []; render(); };
+        if (mv.length > 1) { showPromo(mv, set); return; } // choose the promotion piece now, it is played with the premove
+        set(mv[0]); return;
       }
     }
     if (C.b[s] * G.player > 0) { G.pre = null; G.preSel = s; G.targets = ownMoves(s); }
@@ -1802,7 +1916,7 @@ function makeEngine(C) {
     } else { G.sel = -1; G.targets = []; }
     render();
   }
-  function showPromo(mv) {
+  function showPromo(mv, pick) {
     const box = $('promoChoices');
     box.innerHTML = '';
     for (const pt of [5, 4, 3, 2]) {
@@ -1811,7 +1925,7 @@ function makeEngine(C) {
       btn.className = G.player === 1 ? 'pw' : 'pb';
       btn.textContent = GLYPH[pt] + TEXT;
       btn.setAttribute('aria-label', 'Promote to ' + ['', '', 'knight', 'bishop', 'rook', 'queen'][pt]);
-      btn.addEventListener('click', e => { e.stopPropagation(); hidePromo(); playMove(m); });
+      btn.addEventListener('click', e => { e.stopPropagation(); hidePromo(); (pick || playMove)(m); });
       box.appendChild(btn);
     }
     $('promo').hidden = false;
@@ -1906,6 +2020,8 @@ function makeEngine(C) {
   function render() {
     const R = G.review, hist = viewHistory();
     const kingSq = C.inCheck() ? C.ks[C.st.turn === 1 ? 0 : 1] : -1;
+    const rvH = R && R.ply > 0 ? G.history[R.ply - 1] : null, rvC = rvH ? R.cls[R.ply - 1] : null;
+    const rvTo = rvH && rvC ? (rvH.m >> 6) & 63 : -1;
     const targetSet = new Map(G.targets.map(m => [(m >> 6) & 63, m]));
     for (let i = 0; i < 64; i++) {
       const s = G.flipped ? 63 - i : i;
@@ -1916,6 +2032,7 @@ function makeEngine(C) {
       if (s === G.sel || s === G.preSel) cls += ' sel';
       if (G.pre && (s === G.pre.from || s === G.pre.to)) cls += ' pre';
       if (s === kingSq) cls += ' check';
+      if (s === rvTo) cls += ' rv rv-' + rvC;
       if (G.hint && !R && s === G.hint.from) cls += ' hintsq';
       if (targetSet.has(s)) cls += ' hint' + (p !== 0 || (targetSet.get(s) >> 15) & 1 ? ' cap' : '');
       c.className = cls;
@@ -1924,7 +2041,8 @@ function makeEngine(C) {
       pc.className = 'pc ' + (p > 0 ? 'w' : 'b');
       pc.textContent = p ? GLYPH[Math.abs(p)] + TEXT : '';
       c.setAttribute('aria-label', sqName(s) + (p ? ' ' + (p > 0 ? 'white' : 'black') + ' ' + PNAME[Math.abs(p)] : ' empty'));
-      c.querySelectorAll('.co').forEach(n => n.remove());
+      c.querySelectorAll('.co, .bdg').forEach(n => n.remove());
+      if (s === rvTo) { const b = document.createElement('span'); b.className = 'bdg c-' + rvC; b.textContent = CLS_MARK[rvC] || ''; b.title = CLS_LABEL[rvC]; c.appendChild(b); }
       if (i % 8 === 0) { const n = document.createElement('span'); n.className = 'co rk'; n.textContent = 8 - r; c.appendChild(n); }
       if (i >= 56) { const n = document.createElement('span'); n.className = 'co fl'; n.textContent = FILES[f]; c.appendChild(n); }
     }
@@ -1951,7 +2069,11 @@ function makeEngine(C) {
       for (let i = 0; i < G.history.length; i += 2) html += '<div class="n">' + (i / 2 + 1) + '.</div>' + cell(i) + cell(i + 1);
       mv.innerHTML = html;
       const el = mv.querySelector('.cur');
-      if (R && el) el.scrollIntoView({ block: 'nearest' });
+      if (R && el) {
+        const top = el.offsetTop - mv.offsetTop;
+        if (top < mv.scrollTop) mv.scrollTop = top;
+        else if (top + el.offsetHeight > mv.scrollTop + mv.clientHeight) mv.scrollTop = top + el.offsetHeight - mv.clientHeight;
+      }
       else mv.scrollTop = mv.scrollHeight;
     }
 
@@ -1962,6 +2084,12 @@ function makeEngine(C) {
     $('pgn').disabled = !G.history.length;
     $('reviewBtn').hidden = !(G.over && G.history.length);
     $('reviewBtn').textContent = R ? 'Back to game' : 'Review game';
+    $('fsUndo').hidden = $('fsHint').hidden = !!R || G.over;
+    $('fsUndo').disabled = $('undo').disabled; $('fsHint').disabled = $('hint').disabled;
+    $('fsPrev').hidden = $('fsNext').hidden = !R;
+    if (R) { $('fsPrev').disabled = R.ply === 0; $('fsNext').disabled = R.ply === G.history.length; }
+    $('fsReview').hidden = !(G.over && G.history.length);
+    $('fsReview').textContent = R ? 'Back' : 'Review';
     document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === G.pref ? 'true' : 'false'));
     renderElo();
     renderReviewPanel();
@@ -2026,6 +2154,36 @@ function makeEngine(C) {
     else if (e.key === 'End') { e.preventDefault(); goTo(G.history.length); }
   });
 
+  /* ---------- full screen ---------- */
+  function setFs(on) {
+    document.body.classList.toggle('fs', on);
+    const el = document.documentElement;
+    try {
+      if (on && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+      else if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } catch (e) {}
+    G.anim = null; render();
+  }
+  $('fsBtn').addEventListener('click', () => setFs(true));
+  $('fsExit').addEventListener('click', () => setFs(false));
+  $('fsUndo').addEventListener('click', undo);
+  $('fsHint').addEventListener('click', hint);
+  $('fsNew').addEventListener('click', newGame);
+  $('fsReview').addEventListener('click', () => $('reviewBtn').click());
+  $('fsPrev').addEventListener('click', () => G.review && goTo(G.review.ply - 1));
+  $('fsNext').addEventListener('click', () => G.review && goTo(G.review.ply + 1));
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs')) setFs(false); });
+
+  /* ---------- start screen ---------- */
+  function renderStart() {
+    $('sEloNum').textContent = G.elo; $('sTier').textContent = tierName(G.elo);
+    $('sElo').value = G.elo; $('sElo').style.setProperty('--pct', ((G.elo - 100) / 1900 * 100) + '%');
+    document.querySelectorAll('#sseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === G.pref ? 'true' : 'false'));
+  }
+  document.querySelectorAll('#sseg button').forEach(b => b.addEventListener('click', () => { G.pref = b.dataset.side; save(); renderStart(); }));
+  $('sElo').addEventListener('input', e => { G.elo = +e.target.value; save(); renderStart(); });
+  $('playBtn').addEventListener('click', () => { $('start').hidden = true; newGame(); });
+
   function start(data) {
     try {
       const s = JSON.parse(localStorage.getItem('elo-chess') || 'null');
@@ -2034,6 +2192,7 @@ function makeEngine(C) {
     if (data && data.moves) {
       G.elo = data.elo || G.elo; G.pref = data.pref || G.pref;
       if (typeof data.comm === 'boolean') G.comm = data.comm;
+      $('start').hidden = true;
       C.setStart(); G.keys = [C.key()]; G.history = [];
       G.player = data.player || 1; G.flipped = !!data.flipped;
       for (const m of data.moves) playMove(m, true);
@@ -2042,7 +2201,11 @@ function makeEngine(C) {
       if (!G.over && C.st.turn !== G.player) botMove();
       return;
     }
-    newGame();
+    // fresh visit: show the start screen (the board waits behind it), the game begins when Play is pressed
+    C.setStart(); G.keys = [C.key()]; G.player = 1; G.flipped = false; G.mood = 'neutral';
+    renderStart(); $('start').hidden = false;
+    render();
+    $('playBtn').focus();
   }
   const hot = window.claude && window.claude.hot;
   if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
