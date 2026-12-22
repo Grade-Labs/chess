@@ -32,18 +32,18 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--ink); color: var(--text); font-family: var(--f-body); font-size: 16px; line-height: 1.45; }
 body { padding: 20px 16px 40px; }
-button { font: inherit; color: inherit; cursor: pointer; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* layout: board on the left; your opponent on top of the right column, controls below */
-.app { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 660px) minmax(320px, 1fr);
+.app { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, max(380px, min(660px, calc(100vh - 232px)))) minmax(320px, 420px); justify-content: center;
   grid-template-rows: auto auto 1fr; grid-template-areas: "title title" "board opp" "board panel"; gap: 14px 28px; align-items: start; }
 .title { grid-area: title; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .board-col { grid-area: board; }
 .opp { grid-area: opp; }
 .panel { grid-area: panel; }
 @media (max-width: 900px) {
-  .app { grid-template-columns: minmax(0, 1fr); max-width: 660px; grid-template-rows: none; grid-template-areas: "title" "opp" "board" "panel"; }
+  .app { grid-template-columns: minmax(0, 1fr); max-width: 660px; justify-content: stretch; grid-template-rows: none; grid-template-areas: "title" "opp" "board" "panel"; }
 }
 h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px; letter-spacing: .01em; }
 .sub { margin: 0; color: var(--muted); font-size: 14px; }
@@ -120,7 +120,7 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .bubble::before { content: ""; position: absolute; left: -8px; top: 26px; width: 14px; height: 14px; background: var(--ink); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
 .bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .comm-name { font-family: var(--f-display); font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
-.switch { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 4px 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+.switch { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; min-height: 40px; padding: 4px 0; color: var(--muted); font-size: 13px; font-weight: 700; }
 .switch i { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
 .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); transition: transform .15s; }
 .switch[aria-checked="true"] { color: var(--text); }
@@ -150,19 +150,22 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
 
 .moves { height: 150px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-family: var(--f-mono); font-size: 13.5px; display: grid; grid-template-columns: 34px 1fr 1fr; align-content: start; row-gap: 2px; background: var(--ink); }
-.moves .n { color: var(--muted); }
+.moves .n { color: var(--muted); padding: 4px 0; }
 .moves .m.cur { color: var(--accent); font-weight: 600; }
 .moves .empty { grid-column: 1 / -1; color: var(--muted); font-family: var(--f-body); }
-.moves button.m { background: none; border: 0; padding: 1px 4px; margin: 0 -4px; text-align: left; font: inherit; color: inherit; border-radius: 4px; }
+.moves button.m { background: none; border: 0; padding: 4px 6px; margin: 0 -6px; text-align: left; font: inherit; color: inherit; border-radius: 4px; }
 .moves button.m:hover { background: var(--line); }
 .moves .mk { font-weight: 700; margin-left: 2px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
-.btn { flex: 1 1 0; min-width: 84px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-weight: 700; font-size: 14px; }
+.btn { flex: 1 1 0; min-width: 84px; min-height: 46px; padding: 10px 12px; border-radius: 10px; border: 1px solid #34435a; background: #1d2734; font-weight: 700; font-size: 15px; line-height: 1.2; }
+.btn:active:not(:disabled), .chip:active { transform: translateY(1px); }
+.btn.danger { color: var(--bad); }
+.pairs { display: grid; grid-template-columns: 1fr 1fr; }
 .btn:hover:not(:disabled) { border-color: var(--muted); }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.primary:hover { filter: brightness(1.08); }
-.row[hidden], .btn[hidden] { display: none; }
+.row[hidden], .btn[hidden] { display: none !important; }
 
 /* settings strip */
 .settings { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -178,12 +181,12 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
 .range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
 .presets { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
+.chip { min-height: 40px; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
 .chip:hover { color: var(--text); border-color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .note { margin: 0; font-size: 12.5px; color: var(--muted); }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: 1 1 200px; max-width: 260px; }
-.seg button { flex: 1; border: 0; background: transparent; padding: 8px 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.seg button { flex: 1; border: 0; background: transparent; min-height: 44px; padding: 8px 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--line); color: var(--text); }
 
@@ -207,8 +210,19 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-right: 6px; color: #0e131a; background: var(--muted); }
 .prog { height: 4px; border-radius: 2px; background: var(--line); margin-top: 8px; overflow: hidden; width: 100%; }
 .prog i { display: block; height: 100%; background: var(--accent); }
-.nav { flex-wrap: nowrap; }
-.nav .btn { flex: 1 1 0; min-width: 0; font-size: 20px; line-height: 1; padding: 8px 4px; }
+.nav { display: flex; gap: 8px; }
+.nav .btn { min-width: 0; min-height: 48px; padding: 0; display: grid; place-items: center; }
+.nav #flip { flex: 0 0 64px; margin-left: 8px; }
+.nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+body.back .board { filter: saturate(.55) brightness(.88); }
+body.back .sq { cursor: default; }
+.status { flex-wrap: wrap; }
+.sq:focus-visible { outline: none; }
+#pvpBox .presets { flex-wrap: nowrap; gap: 6px; }
+#pvpBox .chip { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px 6px; font-family: var(--f-body); font-weight: 500; white-space: nowrap; color: var(--text); }
+body.pvp .pairs #fsBtn { grid-column: 1 / -1; }
+.panel:not(.reviewing) .status { min-height: 70px; align-content: center; row-gap: 0; }
+.status small { flex-basis: 100%; margin-top: 0; font-weight: 400; font-size: 13px; color: var(--muted); }
 .c-brilliant { background: var(--c-brilliant); } .c-awesome { background: var(--c-awesome); } .c-best { background: var(--c-best); }
 .c-excellent { background: var(--c-excellent); } .c-good { background: var(--c-good); } .c-inacc { background: var(--c-inacc); }
 .c-mistake { background: var(--c-mistake); } .c-miss { background: var(--c-miss); } .c-blunder { background: var(--c-blunder); } .c-book { background: var(--c-book); }
@@ -251,7 +265,6 @@ h1 { margin: 0; font-family: var(--f-display); font-weight: 800; font-size: 22px
 .bar .clock.low.run { color: #0e131a; background: var(--bad); }
 .bar .who { overflow: hidden; text-overflow: ellipsis; }
 body.pvp .btn.pvp-only { display: inline-block; }
-body.pvp #newgame { background: transparent; color: var(--text); border-color: var(--line); }
 body.pvp .panel.reviewing .btn.pvp-only { display: none; }
 #pvpBox { display: none; }
 body.pvp #pvpBox { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; width: 100%; }
@@ -276,17 +289,17 @@ body.pvp #pvpBox { display: flex; flex-direction: column; gap: 10px; flex: 1; mi
 body.fs { padding: 8px; }
 body.fs .title, body.fs .panel, body.fs .opening { display: none; }
 body.fs .app { max-width: none; height: calc(100vh - 16px); height: calc(100dvh - 16px); margin: 0; grid-template-columns: auto minmax(200px, 1fr); grid-template-rows: 1fr; grid-template-areas: "board opp"; align-items: center; gap: 16px; }
-body.fs .board-col { --bs: min(calc(100dvh - 140px), calc(100vw - 330px)); width: var(--bs); max-width: 100%; justify-self: center; }
+body.fs .board-col { --bs: min(calc(100dvh - 220px), calc(100vw - 330px)); width: var(--bs); max-width: 100%; justify-self: center; }
 body.fs .opp { align-self: center; flex-direction: column; align-items: center; text-align: left; }
 body.fs .robot { width: 110px; }
 body.fs .bubble::before { display: none; }
 body.fs .bubble { width: 100%; }
 body.fs .fsbar { display: flex; flex-wrap: wrap; gap: 6px; }
-body.fs .fsbar .btn { min-width: 0; padding: 7px 8px; font-size: 13px; }
+body.fs .fsbar .btn { min-width: 0; padding: 7px 8px; font-size: 14px; }
 body.fs .fsbar [hidden] { display: none; }
 @media (max-width: 900px), (max-aspect-ratio: 1/1) {
   body.fs .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "opp" "board"; align-items: start; gap: 8px; }
-  body.fs .board-col { --bs: min(calc(100vw - 16px), calc(100dvh - 300px)); }
+  body.fs .board-col { --bs: min(calc(100vw - 16px), calc(100dvh - 380px)); }
   body.fs .opp { flex-direction: row; align-items: flex-start; padding: 8px; }
   body.fs .robot { width: 56px; }
   body.fs .bubble { min-height: 0; padding: 6px 10px 8px; }
@@ -315,12 +328,17 @@ body.fs .fsbar [hidden] { display: none; }
       </div>
     </div>
     <div class="bar" id="barBot"><span class="who"></span><span class="tray"></span><span class="adv"></span><span class="clock" hidden></span></div>
+    <div class="nav" role="group" aria-label="Go through the moves">
+      <button class="btn" id="rvFirst" aria-label="First position" title="First position (Home)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5l-7 7 7 7M6 5v14"/></svg></button>
+      <button class="btn" id="rvPrev" aria-label="Previous move" title="Previous move (Left arrow)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="btn" id="rvNext" aria-label="Next move" title="Next move (Right arrow)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="btn" id="rvLast" aria-label="Latest position" title="Latest position (End)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l7 7-7 7M18 5v14"/></svg></button>
+      <button class="btn" id="flip" aria-label="Flip board" title="Flip board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg></button>
+    </div>
     <p class="opening" id="opening"></p>
     <div class="fsbar" id="fsbar">
       <button class="btn bot-only" id="fsUndo">Undo</button>
       <button class="btn bot-only" id="fsHint">Hint</button>
-      <button class="btn" id="fsPrev" hidden aria-label="Previous move">&lsaquo;</button>
-      <button class="btn" id="fsNext" hidden aria-label="Next move">&rsaquo;</button>
       <button class="btn primary" id="fsReview" hidden>Review</button>
       <button class="btn" id="fsNew">New game</button>
       <button class="btn" id="fsExit">Exit full screen</button>
@@ -358,29 +376,23 @@ body.fs .fsbar [hidden] { display: none; }
       <table class="stats" id="stats"></table>
       <svg class="graph" id="graph" viewBox="0 0 300 72" preserveAspectRatio="none" role="img" aria-label="Evaluation graph. Click to jump to a move."></svg>
       <div class="rv-note" id="rvNote"></div>
-      <div class="row nav">
-        <button class="btn" id="rvFirst" aria-label="First position">&laquo;</button>
-        <button class="btn" id="rvPrev" aria-label="Previous move">&lsaquo;</button>
-        <button class="btn" id="rvNext" aria-label="Next move">&rsaquo;</button>
-        <button class="btn" id="rvLast" aria-label="Last position">&raquo;</button>
-      </div>
     </section>
+
+    <div class="row" id="actions">
+      <button class="btn only-play bot-only" id="undo">Undo</button>
+      <button class="btn only-play bot-only" id="hint">Hint</button>
+      <button class="btn pvp-only" id="draw">Offer draw</button>
+      <button class="btn danger only-play" id="resign">Resign</button>
+      <button class="btn primary" id="reviewBtn" hidden>Review game</button>
+    </div>
 
     <div class="moves" id="moves" aria-label="Moves"></div>
 
-    <div class="row">
-      <button class="btn only-play bot-only" id="undo">Undo</button>
-      <button class="btn only-play bot-only" id="hint">Hint</button>
-      <button class="btn" id="flip">Flip</button>
-      <button class="btn pvp-only" id="draw">Offer draw</button>
-      <button class="btn only-play" id="resign">Resign</button>
-    </div>
-    <div class="row">
-      <button class="btn primary" id="newgame">New game</button>
+    <div class="row pairs">
+      <button class="btn" id="newgame">New game</button>
       <button class="btn bot-only" id="friendBtn">Play a friend</button>
       <button class="btn" id="pgn">Save PGN</button>
       <button class="btn" id="fsBtn">Full screen</button>
-      <button class="btn primary" id="reviewBtn" hidden>Review game</button>
     </div>
 
     <button class="switch" id="soundToggle" role="switch" aria-checked="true" style="align-self:flex-start"><span>Sound</span><i></i></button>
@@ -1162,7 +1174,7 @@ function makeEngine(C) {
 
   const G = { player: 1, history: [], keys: [], over: false, result: null, thinking: false,
               flipped: false, sel: -1, targets: [], last: null, searchId: 0, pref: 'w', elo: 800, resignArm: false,
-              comm: true, log: [], review: null, mood: 'neutral', hint: null, hintBusy: false, anim: null, vid: 0, pre: null, preSel: -1, pvp: null, sound: true, started: false };
+              comm: true, log: [], review: null, mood: 'neutral', hint: null, hintBusy: false, anim: null, vid: 0, pre: [], preSel: -1, view: null, pvp: null, sound: true, started: false };
   const $ = id => document.getElementById(id);
   const sqName = s => FILES[s & 7] + (8 - (s >> 3));
   const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1224,7 +1236,7 @@ function makeEngine(C) {
     })();
   }
   function cancelSearch() {
-    G.searchId++; G.thinking = false; G.hintBusy = false; G.pre = null; G.preSel = -1; pending.clear();
+    G.searchId++; G.thinking = false; G.hintBusy = false; G.pre = []; G.preSel = -1; pending.clear();
     if (worker) { worker.terminate(); startWorker(); }
   }
   startWorker();
@@ -1418,8 +1430,8 @@ function makeEngine(C) {
     cancelSearch();
     C.setStart();
     G.review = null; clearHint();
-    G.history = []; G.keys = [C.key()]; G.over = false; G.result = null; G.last = null; G.anim = null;
-    G.sel = -1; G.targets = []; G.resignArm = false; G.pre = null; G.preSel = -1;
+    G.history = []; G.keys = [C.key()]; G.over = false; G.result = null; G.last = null; G.anim = null; G.view = null;
+    G.sel = -1; G.targets = []; G.resignArm = false; G.pre = []; G.preSel = -1;
     G.player = player;
     G.flipped = G.player === -1;
     hidePromo();
@@ -1456,20 +1468,22 @@ function makeEngine(C) {
     info.check = suffix === '+';
     G.history.push({ m, san: base + suffix, cap, mat: material() });
     G.keys.push(C.key());
-    G.last = [from, to];
+    G.last = [from, to]; G.view = null; // a new move always brings you back to the live board
     G.sel = -1; G.targets = [];
     clearHint();
     const s = status();
     if (s) { G.over = true; G.result = s; }
     if (quiet) return;
-    G.anim = { from, to };
+    if (G.over) { G.pre = []; G.preSel = -1; }
+    carrySel();
+    G.anim = premoving || (G.pre.length && preBoard()[to] !== C.b[to]) ? null : { from, to };
     if (G.pvp) pvpAfter(m, mover); else commentMove(info);
     moveSound(info);
     render();
     const follow = () => {
       if (!G.over && C.st.turn !== G.player) botMove();
-      else if (!G.over && G.pre) tryPremove();
-      else G.pre = null;
+      else if (!G.over && G.pre.length) tryPremove();
+      else G.pre = [];
     };
     if (!G.over && info.sac) verifySac(info, m, mover === G.player, follow);
     else follow();
@@ -1514,7 +1528,7 @@ function makeEngine(C) {
 
   function undo() {
     if (!G.history.length || G.review || G.pvp) return;
-    cancelSearch(); clearHint();
+    cancelSearch(); clearHint(); G.view = null;
     const pop = () => {
       const h = G.history.pop();
       C.unmake(h.m); G.keys.pop();
@@ -1547,7 +1561,7 @@ function makeEngine(C) {
     render();
   }
 
-  function canHint() { return !G.pvp && !G.over && !G.review && !G.thinking && !G.hintBusy && C.st.turn === G.player && $('promo').hidden; }
+  function canHint() { return !G.pvp && !G.over && !G.review && G.view === null && !G.thinking && !G.hintBusy && C.st.turn === G.player && $('promo').hidden; }
   function hint() {
     if (!canHint()) return;
     if (G.hint) {
@@ -1631,7 +1645,7 @@ function makeEngine(C) {
           html = arrowSvg(bm & 63, (bm >> 6) & 63, piece, 'best');
         }
       }
-    } else if (G.hint && G.hint.level === 2) html = arrowSvg(G.hint.move & 63, (G.hint.move >> 6) & 63, G.hint.piece, 'hint');
+    } else if (G.hint && G.view === null && G.hint.level === 2) html = arrowSvg(G.hint.move & 63, (G.hint.move >> 6) & 63, G.hint.piece, 'hint');
     el.innerHTML = html;
   }
 
@@ -1651,6 +1665,7 @@ function makeEngine(C) {
 
   function startReview() {
     if (!G.over || !G.history.length || G.review) return;
+    G.view = null;
     cancelSearch(); clearHint();
     const n = G.history.length;
     bookCache.clear();
@@ -1741,6 +1756,20 @@ function makeEngine(C) {
     R.intro = false;
     render();
   }
+  // Looking back during a game: only the picture changes. The real board (C), the clocks and the connection carry on.
+  const V = makeCore();
+  function nav(p) {
+    if (G.review) { goTo(p); return; }
+    const n = G.history.length, cur = G.view === null ? n : G.view;
+    p = Math.max(0, Math.min(n, p));
+    if (p === cur) return;
+    G.view = p === n ? null : p;
+    G.sel = -1; G.preSel = -1; G.targets = []; hidePromo(); $('banner').hidden = true;
+    const l = G.history[p - 1];
+    G.anim = p === cur + 1 && !(p === n && G.pre.length) ? { from: l.m & 63, to: (l.m >> 6) & 63 } : null;
+    render();
+  }
+  const navPly = () => G.review ? G.review.ply : G.view === null ? G.history.length : G.view;
   function exitReview() {
     if (!G.review) return;
     cancelSearch();
@@ -1918,8 +1947,6 @@ function makeEngine(C) {
       }
       note.innerHTML = t;
     }
-    $('rvFirst').disabled = $('rvPrev').disabled = R.ply === 0;
-    $('rvNext').disabled = $('rvLast').disabled = R.ply === n;
 
     const talk = G.pvp ? ['', 'neutral'] : reviewTalk(R);
     R.talk = talk[0];
@@ -1927,46 +1954,92 @@ function makeEngine(C) {
   }
 
   /* ---------- input ---------- */
-  function ownMoves(from) { // legal moves for the player's piece as if it were their turn (used for premoves)
-    const t = C.st.turn;
-    C.st.turn = G.player;
-    try { return C.legal(false).filter(m => (m & 63) === from); } finally { C.st.turn = t; }
-  }
-  function cancelPremove() { if (G.pre || G.preSel >= 0) { G.pre = null; G.preSel = -1; G.targets = []; return true; } return false; }
-  function onPremoveSquare(s) {
-    if (G.pre && (G.pre.from === s || G.pre.to === s)) { cancelPremove(); render(); return; }
-    if (G.preSel >= 0) {
-      const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
-      if (mv.length) {
-        const from = G.preSel;
-        const set = m => {
-          if (C.st.turn === G.player) { // the bot already replied while you were choosing: just play it if still legal
-            G.preSel = -1; G.targets = [];
-            const m2 = C.legal(false).find(x => (x & 63) === from && ((x >> 6) & 63) === s && ((x >> 12) & 7) === ((m >> 12) & 7));
-            if (m2 != null) playMove(m2); else render();
-            return;
-          }
-          G.pre = { from, to: s, promo: (m >> 12) & 7 }; G.preSel = -1; G.targets = []; render(); };
-        if (mv.length > 1) { showPromo(mv, set); return; } // choose the promotion piece now, it is played with the premove
-        set(mv[0]); return;
+  // Premoves are a queue. The board shows them as already played; the real position is only touched when each one's turn comes.
+  let premoving = false;
+  function preBoard() {
+    const b = C.b.slice();
+    for (const p of G.pre) {
+      const pc = b[p.from];
+      b[p.from] = 0; b[p.to] = p.promo ? G.player * p.promo : pc;
+      if (Math.abs(pc) === 6 && Math.abs(p.to - p.from) === 2) { // castling brings the rook along
+        const right = p.to > p.from, corner = right ? p.to + 1 : p.to - 2;
+        b[right ? p.to - 1 : p.to + 1] = b[corner]; b[corner] = 0;
       }
     }
-    if (C.b[s] * G.player > 0) { G.pre = null; G.preSel = s; G.targets = ownMoves(s); }
-    else { G.pre = null; G.preSel = -1; G.targets = []; }
+    return b;
+  }
+  // Everywhere the piece could go once pieces have moved out of the way, your own pieces' squares included (to take back there).
+  function preTargets(from) {
+    const b = preBoard(), t = Math.abs(b[from]), r0 = from >> 3, f0 = from & 7, dir = -G.player, out = [];
+    for (let to = 0; to < 64; to++) {
+      const dr = (to >> 3) - r0, df = (to & 7) - f0, ar = Math.abs(dr), af = Math.abs(df);
+      if (to === from) continue;
+      const line = !ar || !af, diag = ar === af;
+      let ok = false;
+      if (t === 1) ok = (dr === dir && af <= 1) || (df === 0 && dr === 2 * dir && r0 === (G.player === 1 ? 6 : 1));
+      else if (t === 2) ok = ar * af === 2;
+      else if (t === 3) ok = diag;
+      else if (t === 4) ok = line;
+      else if (t === 5) ok = line || diag;
+      else if (t === 6) {
+        const rights = G.player === 1 ? C.st.castle & 3 : C.st.castle >> 2;
+        ok = (ar <= 1 && af <= 1) || (dr === 0 && from === (G.player === 1 ? 60 : 4) && !G.pre.some(p => p.from === from) &&
+          ((df === 2 && rights & 1 && b[from + 3] === 4 * G.player) || (df === -2 && rights & 2 && b[from - 4] === 4 * G.player)));
+      }
+      if (!ok) continue;
+      const m = from | (to << 6);
+      if (t === 1 && (to < 8 || to > 55)) for (const q of [5, 4, 3, 2]) out.push(m | (q << 12)); else out.push(m);
+    }
+    return out;
+  }
+  function cancelPremove() { if (G.pre.length || G.preSel >= 0) { G.pre = []; G.preSel = -1; G.targets = []; return true; } return false; }
+  function onPremoveSquare(s) {
+    if (G.preSel >= 0) {
+      const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
+      if (mv.length > 1) { showPromo(mv, addPremove); return; } // choose the promotion piece now, it is played with the premove
+      if (mv.length) { addPremove(mv[0]); return; }
+    }
+    if (preBoard()[s] * G.player > 0) {
+      if (G.preSel === s) { G.preSel = -1; G.targets = []; }
+      else { G.preSel = s; G.targets = preTargets(s); }
+    } else cancelPremove();
     render();
   }
+  function addPremove(m) {
+    const p = { from: m & 63, to: (m >> 6) & 63, promo: (m >> 12) & 7 };
+    G.preSel = -1; G.targets = [];
+    if (G.over) { render(); return; }
+    if (C.st.turn === G.player && !G.pre.length) { // the opponent moved while you were choosing: just play it if it is legal
+      const m2 = findLegal(p);
+      if (m2 !== undefined) playMove(m2); else render();
+      return;
+    }
+    if (preBoard()[p.from] * G.player > 0) G.pre.push(p);
+    render();
+  }
+  const findLegal = p => C.legal(false).find(x => (x & 63) === p.from && ((x >> 6) & 63) === p.to && ((x >> 12) & 7) === p.promo);
+  function carrySel() { // a piece picked up for a premove stays picked up when the position changes
+    const s = G.preSel;
+    if (s < 0) return;
+    if (C.st.turn === G.player && !G.pre.length) {
+      G.preSel = -1; G.targets = [];
+      if (C.b[s] * G.player > 0) { G.sel = s; G.targets = C.legal(false).filter(m => (m & 63) === s); }
+    } else if (preBoard()[s] * G.player > 0) G.targets = preTargets(s);
+    else { G.preSel = -1; G.targets = []; }
+  }
   function tryPremove() {
-    const p = G.pre;
-    if (!p) return;
-    G.pre = null; G.preSel = -1;
-    const m = C.legal(false).find(x => (x & 63) === p.from && ((x >> 6) & 63) === p.to && ((x >> 12) & 7) === p.promo);
-    if (!m) { render(); return; }
-    const id = G.searchId;
-    setTimeout(() => { if (id === G.searchId && !G.over && !G.review && C.st.turn === G.player) playMove(m); }, 120);
+    const p = G.pre[0], id = G.searchId;
+    if (findLegal(p) === undefined) { G.pre = []; carrySel(); render(); return; } // illegal now: nothing happens, and the rest of the queue goes too
+    setTimeout(() => {
+      if (id !== G.searchId || G.over || G.review || C.st.turn !== G.player || G.pre[0] !== p) return;
+      G.pre.shift();
+      premoving = true;
+      try { playMove(findLegal(p)); } finally { premoving = false; }
+    }, 120);
   }
   function onSquare(s) {
-    if (G.over || G.review || !$('promo').hidden) return;
-    if (C.st.turn !== G.player) { onPremoveSquare(s); return; }
+    if (G.over || G.review || G.view !== null || !$('promo').hidden) return;
+    if (C.st.turn !== G.player || G.pre.length) { onPremoveSquare(s); return; }
     if (G.thinking) return;
     if (G.sel >= 0) {
       const mv = G.targets.filter(m => ((m >> 6) & 63) === s);
@@ -2006,7 +2079,7 @@ function makeEngine(C) {
     board.appendChild(c);
     cells.push(c);
   }
-  board.addEventListener('contextmenu', e => { if (cancelPremove()) { e.preventDefault(); render(); } });
+  board.addEventListener('contextmenu', e => { if (G.view === null && cancelPremove()) { e.preventDefault(); hidePromo(); render(); } });
   board.addEventListener('click', e => {
     const c = e.target.closest('.sq');
     if (c) onSquare(+c.dataset.sq);
@@ -2017,7 +2090,7 @@ function makeEngine(C) {
          : e < 1500 ? 'Club player' : e < 1800 ? 'Strong club player' : 'Advanced';
   }
 
-  function viewHistory() { return G.review ? G.history.slice(0, G.review.ply) : G.history; }
+  function viewHistory() { return G.history.slice(0, navPly()); }
   function captured(color, hist) { // pieces captured BY color
     return hist.filter(h => h.cap * color < 0).map(h => Math.abs(h.cap)).sort((a, b) => b - a);
   }
@@ -2073,6 +2146,11 @@ function makeEngine(C) {
     else if (G.hintBusy) st.innerHTML = 'Looking for a hint <span class="dots"><i></i><i></i><i></i></span>';
     else if (G.pvp && C.st.turn !== G.player) st.textContent = 'Waiting for ' + oppName() + ' to move.';
     else st.textContent = (C.inCheck() ? 'Check. ' : '') + 'Your move as ' + (G.player === 1 ? 'White.' : 'Black.');
+    if (!R && (G.view !== null || G.pre.length)) {
+      const n = document.createElement('small');
+      n.textContent = G.view !== null ? 'Looking back' : G.pre.length + (G.pre.length > 1 ? ' premoves' : ' premove') + ' \u00B7 tap an empty square to cancel';
+      st.appendChild(n);
+    }
   }
 
   function playAnimation() {
@@ -2095,21 +2173,25 @@ function makeEngine(C) {
 
   function render() {
     const R = G.review, hist = viewHistory();
-    const kingSq = C.inCheck() ? C.ks[C.st.turn === 1 ? 0 : 1] : -1;
+    const back = G.view !== null, pre = !back && !R && G.pre.length > 0;
+    if (back) { V.setStart(); for (const h of hist) V.make(h.m); }
+    const B = back ? V : C, sq = pre ? preBoard() : B.b, lastH = back ? hist[hist.length - 1] : null;
+    const last = back ? lastH && [lastH.m & 63, (lastH.m >> 6) & 63] : G.last;
+    const kingSq = !pre && B.inCheck() ? B.ks[B.st.turn === 1 ? 0 : 1] : -1;
     const rvH = R && R.ply > 0 ? G.history[R.ply - 1] : null, rvC = rvH ? R.cls[R.ply - 1] : null;
     const rvTo = rvH && rvC ? (rvH.m >> 6) & 63 : -1;
     const targetSet = new Map(G.targets.map(m => [(m >> 6) & 63, m]));
     for (let i = 0; i < 64; i++) {
       const s = G.flipped ? 63 - i : i;
-      const c = cells[i], p = C.b[s];
+      const c = cells[i], p = sq[s];
       const r = s >> 3, f = s & 7;
       let cls = 'sq' + (((r + f) & 1) ? ' dk' : '');
-      if (G.last && (G.last[0] === s || G.last[1] === s)) cls += ' last';
+      if (last && (last[0] === s || last[1] === s)) cls += ' last';
       if (s === G.sel || s === G.preSel) cls += ' sel';
-      if (G.pre && (s === G.pre.from || s === G.pre.to)) cls += ' pre';
+      if (pre && G.pre.some(q => q.from === s || q.to === s)) cls += ' pre';
       if (s === kingSq) cls += ' check';
       if (s === rvTo) cls += ' rv rv-' + rvC;
-      if (G.hint && !R && s === G.hint.from) cls += ' hintsq';
+      if (G.hint && !R && !back && s === G.hint.from) cls += ' hintsq';
       if (targetSet.has(s)) cls += ' hint' + (p !== 0 || (targetSet.get(s) >> 15) & 1 ? ' cap' : '');
       c.className = cls;
       c.dataset.sq = s;
@@ -2133,26 +2215,31 @@ function makeEngine(C) {
     const mv = $('moves');
     if (!G.history.length) mv.innerHTML = '<div class="empty">Moves will appear here.</div>';
     else {
-      const cur = R ? R.ply - 1 : G.history.length - 1;
+      const cur = navPly() - 1;
       const cell = i => {
         const h = G.history[i];
         if (!h) return '<div class="m"></div>';
-        if (!R) return '<div class="m' + (i === cur ? ' cur' : '') + '">' + h.san + '</div>';
-        const c = R.cls[i], mk = CLS_MARK[c];
+        const c = R && R.cls[i], mk = CLS_MARK[c];
         return '<button class="m' + (i === cur ? ' cur' : '') + '" data-ply="' + (i + 1) + '">' + h.san + (mk ? '<span class="mk c-' + c + '">' + mk + '</span>' : '') + '</button>';
       };
       let html = '';
       for (let i = 0; i < G.history.length; i += 2) html += '<div class="n">' + (i / 2 + 1) + '.</div>' + cell(i) + cell(i + 1);
       mv.innerHTML = html;
       const el = mv.querySelector('.cur');
-      if (R && el) {
+      if ((R || back) && el) {
         const top = el.offsetTop - mv.offsetTop;
         if (top < mv.scrollTop) mv.scrollTop = top;
         else if (top + el.offsetHeight > mv.scrollTop + mv.clientHeight) mv.scrollTop = top + el.offsetHeight - mv.clientHeight;
       }
-      else mv.scrollTop = mv.scrollHeight;
+      else mv.scrollTop = back ? 0 : mv.scrollHeight;
     }
 
+    $('rvFirst').disabled = $('rvPrev').disabled = navPly() === 0;
+    $('rvNext').disabled = $('rvLast').disabled = navPly() === G.history.length;
+    $('rvLast').classList.toggle('primary', back);
+    document.body.classList.toggle('back', back);
+    $('hint').hidden = $('resign').hidden = $('draw').hidden = G.over;
+    $('newgame').classList.toggle('primary', G.over && !G.pvp);
     $('undo').disabled = !G.history.length || !!R;
     $('hint').disabled = !canHint();
     $('resign').disabled = G.over || !G.history.length || !!R;
@@ -2162,8 +2249,6 @@ function makeEngine(C) {
     $('reviewBtn').textContent = R ? 'Back to game' : 'Review game';
     $('fsUndo').hidden = $('fsHint').hidden = !!R || G.over;
     $('fsUndo').disabled = $('undo').disabled; $('fsHint').disabled = $('hint').disabled;
-    $('fsPrev').hidden = $('fsNext').hidden = !R;
-    if (R) { $('fsPrev').disabled = R.ply === 0; $('fsNext').disabled = R.ply === G.history.length; }
     $('fsReview').hidden = !(G.over && G.history.length);
     $('fsReview').textContent = R ? 'Back' : 'Review';
     document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === G.pref ? 'true' : 'false'));
@@ -2262,7 +2347,7 @@ function makeEngine(C) {
   function pvpEnd(result, tell) {
     if (!G.pvp || G.over) return;
     if (!G.review) freezeClocks();
-    G.over = true; G.result = result; G.pre = null; G.preSel = -1; G.sel = -1; G.targets = []; G.resignArm = false;
+    G.over = true; G.result = result; G.view = null; G.pre = []; G.preSel = -1; G.sel = -1; G.targets = []; G.resignArm = false;
     G.pvp.offer = 0; hidePromo();
     if (tell) send({ t: 'over', r: result });
     beep(520, 160, .15); beep(390, 260, .15, .16);
@@ -2656,13 +2741,13 @@ function makeEngine(C) {
     render();
   });
   $('reviewBtn').addEventListener('click', () => { if (G.review) exitReview(); else startReview(); });
-  $('rvFirst').addEventListener('click', () => G.review && goTo(0));
-  $('rvPrev').addEventListener('click', () => G.review && goTo(G.review.ply - 1));
-  $('rvNext').addEventListener('click', () => G.review && goTo(G.review.ply + 1));
-  $('rvLast').addEventListener('click', () => G.review && goTo(G.history.length));
+  $('rvFirst').addEventListener('click', () => nav(0));
+  $('rvPrev').addEventListener('click', () => nav(navPly() - 1));
+  $('rvNext').addEventListener('click', () => nav(navPly() + 1));
+  $('rvLast').addEventListener('click', () => nav(G.history.length));
   $('moves').addEventListener('click', e => {
     const b = e.target.closest('button.m');
-    if (b && G.review) goTo(+b.dataset.ply);
+    if (b) nav(+b.dataset.ply);
   });
   $('graph').addEventListener('click', e => {
     if (!G.review) return;
@@ -2670,11 +2755,10 @@ function makeEngine(C) {
     goTo(Math.round((e.clientX - r.left) / r.width * G.history.length));
   });
   document.addEventListener('keydown', e => {
-    if (!G.review || e.target.closest('input, select')) return;
-    if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(G.review.ply - 1); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); goTo(G.review.ply + 1); }
-    else if (e.key === 'Home') { e.preventDefault(); goTo(0); }
-    else if (e.key === 'End') { e.preventDefault(); goTo(G.history.length); }
+    if (e.ctrlKey || e.metaKey || e.altKey || !$('start').hidden || e.target.closest('input, select')) return;
+    const to = { ArrowLeft: navPly() - 1, ArrowRight: navPly() + 1, Home: 0, End: G.history.length }[e.key];
+    if (to !== undefined) { if (G.history.length) { e.preventDefault(); nav(to); } }
+    else if (e.key === 'Escape' && G.view === null && cancelPremove()) { hidePromo(); render(); }
   });
 
   $('draw').addEventListener('click', offerDraw);
@@ -2697,8 +2781,6 @@ function makeEngine(C) {
   $('fsHint').addEventListener('click', hint);
   $('fsNew').addEventListener('click', newGame);
   $('fsReview').addEventListener('click', () => $('reviewBtn').click());
-  $('fsPrev').addEventListener('click', () => G.review && goTo(G.review.ply - 1));
-  $('fsNext').addEventListener('click', () => G.review && goTo(G.review.ply + 1));
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('fs')) setFs(false); });
 
   /* ---------- start screen ---------- */
